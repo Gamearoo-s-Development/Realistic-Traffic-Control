@@ -814,9 +814,9 @@ public final class CreateCompat {
         if (fromStart.dot(forward) < -10.0 || fromStart.lengthSqr() > square(maxDistance + 10.0)) {
             return false;
         }
-        double forwardDistance = fromStart.dot(forward);
-        Vec3 nearest = start.add(forward.scale(Math.max(0.0, Math.min(maxDistance, forwardDistance))));
-        return position.distanceToSqr(nearest) <= square(10.0);
+            double forwardDistance = fromStart.dot(forward);
+            Vec3 nearest = start.add(forward.scale(Math.max(0.0, Math.min(maxDistance, forwardDistance))));
+            return position.distanceToSqr(nearest) <= square(10.0);
     }
 
     private static double distanceToSegmentSqr(Vec3 point, Vec3 start, Vec3 end) {
