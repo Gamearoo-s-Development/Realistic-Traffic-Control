@@ -24,14 +24,21 @@ import java.util.List;
 public class RotatedBlockModelWrapper extends BakedModelWrapper<BakedModel> {
 
     private final boolean poleMounted;
+    /** Rotation baked into this variant (`rotation=N`). Used when the mesher omits state. */
+    private final int bakedRotation;
 
     public RotatedBlockModelWrapper(BakedModel original) {
-        this(original, false);
+        this(original, false, 0);
     }
 
     public RotatedBlockModelWrapper(BakedModel original, boolean poleMounted) {
+        this(original, poleMounted, 0);
+    }
+
+    public RotatedBlockModelWrapper(BakedModel original, boolean poleMounted, int bakedRotation) {
         super(original);
         this.poleMounted = poleMounted;
+        this.bakedRotation = bakedRotation & 15;
     }
 
     @Override
@@ -47,11 +54,12 @@ public class RotatedBlockModelWrapper extends BakedModelWrapper<BakedModel> {
 
     private List<BakedQuad> rotatedQuads(BlockState state, Direction side, RandomSource random,
             ModelData modelData, RenderType renderType) {
-        if (state == null || !state.hasProperty(RTCProperties.ROTATION)) {
-            return super.getQuads(state, side, random, modelData, renderType);
+        int rotation = bakedRotation;
+        int mount = 0;
+        if (state != null && state.hasProperty(RTCProperties.ROTATION)) {
+            rotation = state.getValue(RTCProperties.ROTATION);
+            mount = PoleAssembly.mountCardinal(state);
         }
-        int rotation = state.getValue(RTCProperties.ROTATION);
-        int mount = PoleAssembly.mountCardinal(state);
         if (rotation == 0 && mount == 0) {
             return super.getQuads(state, side, random, modelData, renderType);
         }

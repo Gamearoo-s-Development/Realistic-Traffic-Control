@@ -81,7 +81,7 @@ public class Scanner {
                             ? TrainSignalCompat.isOccupied(world, request.getStartingPos(),
                                     request.getStartDirection())
                             : TrainSignalCompat.isApproach(world, request.getStartingPos(),
-                                    request.getStartDirection());
+                                    request.getStartDirection(), request.getEndingPositions());
                     if (ghost) {
                         scanSession.setFoundTrain(true);
                         scanSession.setTrainMovingTowardsDestination(true);
@@ -107,13 +107,13 @@ public class Scanner {
                         }
                     }
 
-                    // Create-only worlds have no IR track to walk. IR/Track API still walk the
-                    // rail like 1.12, but a corridor hit is already enough to fire the relay.
-                    if (!ImmersiveRailroadingHelper.isAvailable()) {
+                    // Corridor / ghost hits are enough to fire immediately, matching the old
+                    // "stock found near origin" path. Otherwise walk the rail like 1.12.2.
+                    if (scanSession.isFoundTrain()) {
                         completeRequest(scanSession, request, false);
                         continue;
                     }
-                    if (scanSession.isFoundTrain()) {
+                    if (!ImmersiveRailroadingHelper.isAvailable() && !ModRealisticTrafficControl.CREATE_INSTALLED) {
                         completeRequest(scanSession, request, false);
                         continue;
                     }
@@ -166,7 +166,7 @@ public class Scanner {
                         break;
                     }
 
-                    Vec3 nextPosition = ImmersiveRailroadingHelper.getNextPosition(lastPosition, motion, world);
+                    Vec3 nextPosition = nextTrackPosition(lastPosition, motion, world);
                     if (nextPosition.distanceToSqr(lastPosition) < 1.0E-6) {
                         completeRequest(scanSession, request, true);
                         request = scanSession.getScanRequest();
@@ -176,6 +176,7 @@ public class Scanner {
                         break;
                     }
 
+                    scanSession.setMotion(nextPosition.subtract(lastPosition));
                     scanSession.setLastPosition(nextPosition);
                     scanSession.addBlockScannedThisSession();
                 }
@@ -215,18 +216,45 @@ public class Scanner {
     }
 
     private Tuple<Boolean, Boolean> checkPosition(Vec3 position, Vec3 motion, Level world, ScanRequest request) {
-        Tuple<java.util.UUID, Vec3> stock = ImmersiveRailroadingHelper.getStockNearby(position, world);
+        Tuple<java.util.UUID, Vec3> stock = null;
+        if (ImmersiveRailroadingHelper.isAvailable()) {
+            stock = ImmersiveRailroadingHelper.getStockNearby(position, world);
+        }
+        if (stock == null && ModRealisticTrafficControl.CREATE_INSTALLED) {
+            stock = CreateCompat.getCarriageNearby(position, world);
+        }
         if (stock == null) {
             return new Tuple<>(false, false);
         }
+
+        Vec3 stockMotion = stock.getSecond() != null ? stock.getSecond() : Vec3.ZERO;
         boolean towardsDestination = false;
-        if (!request.getEndingPositions().isEmpty()) {
-            BlockPos dest = request.getEndingPositions().get(0);
-            Vec3 destVec = Vec3.atCenterOf(dest);
-            Vec3 toDest = destVec.subtract(position).normalize();
-            towardsDestination = motion.dot(toDest) > 0;
+        if (stockMotion.lengthSqr() > 1.0E-6) {
+            if (!request.getEndingPositions().isEmpty()) {
+                BlockPos dest = request.getEndingPositions().get(0);
+                Vec3 toDest = Vec3.atCenterOf(dest).subtract(position);
+                if (toDest.lengthSqr() > 1.0E-6) {
+                    towardsDestination = stockMotion.dot(toDest.normalize()) > 0;
+                }
+            } else {
+                // No island destinations: treat travel along the shunt facing as approach.
+                towardsDestination = stockMotion.dot(motion) > 0;
+            }
         }
         return new Tuple<>(true, towardsDestination);
+    }
+
+    private static Vec3 nextTrackPosition(Vec3 lastPosition, Vec3 motion, Level world) {
+        if (ImmersiveRailroadingHelper.isAvailable()) {
+            Vec3 irNext = ImmersiveRailroadingHelper.getNextPosition(lastPosition, motion, world);
+            if (irNext.distanceToSqr(lastPosition) >= 1.0E-6) {
+                return irNext;
+            }
+        }
+        if (ModRealisticTrafficControl.CREATE_INSTALLED) {
+            return CreateCompat.getNextPosition(lastPosition, motion, world);
+        }
+        return lastPosition;
     }
 
     private void tryFindNextSubscriber(ScanSession scan, ServerLevel world) {

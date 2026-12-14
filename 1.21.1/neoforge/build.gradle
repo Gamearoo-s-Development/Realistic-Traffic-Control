@@ -65,6 +65,13 @@ repositories {
     }
 }
 
+// OpenComputers API is optional; without an OC jar in deps/, skip compiling the oc/ package
+// (runtime still loads it via OpenComputersCompat reflection when both mods are present).
+def openComputersApiJars = fileTree(dir: 'deps', include: ['*opencomputer*.jar', '*OpenComputer*.jar'])
+if (openComputersApiJars.isEmpty()) {
+    sourceSets.main.java.exclude '**/oc/**'
+}
+
 dependencies {
     // Optional integration mods shipped in deps/ (CC:Tweaked, Immersive Railroading, TrackAPI, UMC).
     compileOnly fileTree(dir: 'deps', include: '*.jar', exclude: 'create-*.jar')

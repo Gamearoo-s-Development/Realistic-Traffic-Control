@@ -65,7 +65,8 @@ public class BlockCrossingGateGate extends Block implements EntityBlock {
 
     @Override
     public RenderShape getRenderShape(BlockState state) {
-        return RenderShape.MODEL;
+        // Gearbox + boom are BER-rotated so they follow 16-step placement like other RTC blocks.
+        return RenderShape.ENTITYBLOCK_ANIMATED;
     }
 
     @Override

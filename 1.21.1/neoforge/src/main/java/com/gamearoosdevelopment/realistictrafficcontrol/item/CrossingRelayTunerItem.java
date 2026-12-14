@@ -255,6 +255,10 @@ public class CrossingRelayTunerItem extends Item {
             if (te instanceof ShuntBorderBlockEntity shuntBorder) {
                 BlockState borderBlock = level.getBlockState(te.getBlockPos());
                 Direction borderFacing = borderBlock.getValue(BlockStateProperties.HORIZONTAL_FACING);
+                // Re-resolve track origin at pair time so Create tracks placed after the shunt still work.
+                if (!shuntBorder.setOrigin()) {
+                    player.displayClientMessage(Component.literal("WARNING - no track found nearby"), false);
+                }
                 if (relay.addOrRemoveShuntBorder(shuntBorder.getTrackOrigin(), borderFacing)) {
                     shuntBorder.addPairedRelayBox(relay.getBlockPos());
                     player.displayClientMessage(Component.literal("Paired Border Shunt to Relay Box"), false);
@@ -267,6 +271,9 @@ public class CrossingRelayTunerItem extends Item {
             if (te instanceof ShuntIslandBlockEntity shuntIsland) {
                 BlockState islandBlock = level.getBlockState(te.getBlockPos());
                 Direction islandFacing = islandBlock.getValue(BlockStateProperties.HORIZONTAL_FACING);
+                if (!shuntIsland.setOrigin()) {
+                    player.displayClientMessage(Component.literal("WARNING - no track found nearby"), false);
+                }
                 if (relay.addOrRemoveShuntIsland(shuntIsland.getTrackOrigin(), islandFacing)) {
                     shuntIsland.addPairedRelayBox(relay.getBlockPos());
                     player.displayClientMessage(Component.literal("Paired Island Shunt to Relay Box"), false);

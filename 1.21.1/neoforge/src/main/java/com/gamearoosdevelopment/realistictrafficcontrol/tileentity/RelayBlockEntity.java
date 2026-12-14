@@ -16,6 +16,7 @@ import com.gamearoosdevelopment.realistictrafficcontrol.crossing.IWigWagBlockEnt
 import com.gamearoosdevelopment.realistictrafficcontrol.scanner.IScannerSubscriber;
 import com.gamearoosdevelopment.realistictrafficcontrol.scanner.ScanCompleteData;
 import com.gamearoosdevelopment.realistictrafficcontrol.scanner.ScanRequest;
+import com.gamearoosdevelopment.realistictrafficcontrol.compat.CreateCompat;
 import com.gamearoosdevelopment.realistictrafficcontrol.compat.PowerGridCompat;
 import com.gamearoosdevelopment.realistictrafficcontrol.compat.TrainSignalCompat;
 import com.gamearoosdevelopment.realistictrafficcontrol.scanner.Scanner;
@@ -118,6 +119,7 @@ public class RelayBlockEntity extends SyncableBlockEntity implements IScannerSub
             refreshManualPower();
         }
         refreshGhostSignals();
+        holdCreateTrainsUntilGatesClosed();
 
         if ((ModRealisticTrafficControl.IR_INSTALLED || ModRealisticTrafficControl.TRACK_API_INSTALLED
                 || ModRealisticTrafficControl.CREATE_INSTALLED)
@@ -129,47 +131,390 @@ public class RelayBlockEntity extends SyncableBlockEntity implements IScannerSub
         }
     }
 
+    private final java.util.LinkedHashSet<Object> slowedCreateTrains = new java.util.LinkedHashSet<>();
+    private final java.util.LinkedHashSet<Object> stalledCreateTrains = new java.util.LinkedHashSet<>();
+
     /**
-     * Border shunts treat a nearby red/powered train signal (or wired redstone) as the
-     * approach circuit. Island shunts are the cutoff: occupied keeps the crossing on,
-     * clear plus no approach turns it off.
+     * While the crossing is active and gates are not fully Closed:
+     * crawl only in the last few blocks, then full stop ~2 blocks before the island.
+     * Once gates are down, release both.
+     */
+    private void holdCreateTrainsUntilGatesClosed() {
+        if (!ModRealisticTrafficControl.CREATE_INSTALLED) {
+            return;
+        }
+        boolean shouldControl = getPowered() && !allPairedGatesClosed()
+                && (!shuntBorderOriginsAndFacing.isEmpty() || !shuntIslandOriginsAndFacing.isEmpty());
+        if (!shouldControl) {
+            releaseAllCreateSpeedControl();
+            return;
+        }
+
+        java.util.ArrayList<BlockPos> borders = new java.util.ArrayList<>();
+        java.util.ArrayList<Direction> facings = new java.util.ArrayList<>();
+        for (Tuple<BlockPos, Direction> border : shuntBorderOriginsAndFacing) {
+            borders.add(border.getFirst());
+            facings.add(border.getSecond());
+        }
+        // Radius is unused for the island stop distance (fixed ~2 blocks in CreateCompat).
+        CreateCompat.CrossingSpeedResult result = CreateCompat.applyCrossingSpeedControl(level, borders, facings,
+                islandOrigins(), 2.0);
+
+        // Drop control on trains that left the circuit.
+        java.util.ArrayList<Object> released = new java.util.ArrayList<>();
+        for (Object train : stalledCreateTrains) {
+            if (!result.stalled().contains(train)) {
+                released.add(train);
+            }
+        }
+        for (Object train : slowedCreateTrains) {
+            if (!result.stalled().contains(train) && !result.slowed().contains(train)) {
+                released.add(train);
+            }
+        }
+        if (!released.isEmpty()) {
+            CreateCompat.releaseHeldTrains(released);
+            stalledCreateTrains.removeAll(released);
+            slowedCreateTrains.removeAll(released);
+        }
+        stalledCreateTrains.addAll(result.stalled());
+        slowedCreateTrains.removeAll(result.stalled());
+        slowedCreateTrains.addAll(result.slowed());
+    }
+
+    private void releaseAllCreateSpeedControl() {
+        if (stalledCreateTrains.isEmpty() && slowedCreateTrains.isEmpty()) {
+            return;
+        }
+        java.util.LinkedHashSet<Object> all = new java.util.LinkedHashSet<>();
+        all.addAll(stalledCreateTrains);
+        all.addAll(slowedCreateTrains);
+        CreateCompat.releaseHeldTrains(all);
+        stalledCreateTrains.clear();
+        slowedCreateTrains.clear();
+    }
+
+    private boolean allPairedGatesClosed() {
+        boolean sawValidGate = false;
+        for (BlockPos gatePos : crossingGateLocations) {
+            if (invalidCrossingGates.containsKey(gatePos)) {
+                continue;
+            }
+            BlockEntity te = level.getBlockEntity(gatePos);
+            if (!(te instanceof ICrossingGateBlockEntity gate) || te.isRemoved()) {
+                continue;
+            }
+            sawValidGate = true;
+            if (gate.getStatus() != ICrossingGateBlockEntity.GateStatus.Closed) {
+                return false;
+            }
+        }
+        // No paired gates: do not hold trains forever.
+        return sawValidGate;
+    }
+
+    /**
+     * Border shunts are an approach track circuit: any Create train on the border→island
+     * corridor arms immediately. Motion is detected from carriage position changes (Create
+     * often reports 0 vanilla velocity). Parked station trains clear only after the centroid
+     * has been still; the first hint of movement re-arms with a departure latch so gates close.
+     * <p>
+     * Forced waits (island stall / approach crawl while gates are still lowering) must never
+     * count as a parked station stop. Once a train has occupied the island and then clears it,
+     * the crossing releases immediately unless another train is still on the approach.
      */
     private void refreshGhostSignals() {
-        boolean islandOccupied = false;
-        for (Tuple<BlockPos, Direction> island : shuntIslandOriginsAndFacing) {
-            if (TrainSignalCompat.isOccupied(level, island.getFirst(), island.getSecond())) {
-                islandOccupied = true;
-                break;
+        boolean islandOccupied = anyIslandOccupied();
+        CreateCompat.ApproachStatus approach = sampleApproachStatus();
+        boolean closing = approachIsClosing(approach.centroid());
+
+        if (islandOccupied) {
+            sawIslandSinceArm = true;
+            departedThisCycle = false;
+            parkedApproachSinceWorldTime = 0;
+            if (approach.centroid() != null) {
+                lastApproachCentroid = approach.centroid();
+            }
+            armCrossingFromApproach(true);
+            return;
+        }
+
+        // After island entry: hold through the island loop until ~2 blocks past the reverse
+        // (exit) island — do not release just because a border approach circuit went clear.
+        if (sawIslandSinceArm) {
+            parkedApproachSinceWorldTime = 0;
+            if (waitingOnGates(false) || stillInIslandLoop()) {
+                if (approach.centroid() != null) {
+                    lastApproachCentroid = approach.centroid();
+                }
+                armCrossingFromApproach(true);
+                return;
+            }
+            // Island loop clear — the train rolling out the opposite border is not a new
+            // approach. Only stock actually closing on an island keeps the crossing armed.
+            if (secondTrainStillApproaching(approach, closing)) {
+                departedThisCycle = false;
+                if (approach.centroid() != null) {
+                    lastApproachCentroid = approach.centroid();
+                }
+                armCrossingFromApproach(true);
+                return;
+            }
+            clearCrossingAfterIslandExit();
+            return;
+        }
+
+        // Same train that just left is still on the far approach. Stay clear until that
+        // corridor empties, or until something is moving back toward an island.
+        if (departedThisCycle) {
+            if (closing) {
+                departedThisCycle = false;
+            } else if (!approach.occupied()) {
+                departedThisCycle = false;
+            } else {
+                dropAutomatedCrossing();
+                return;
             }
         }
-        boolean approachOccupied = false;
-        for (Tuple<BlockPos, Direction> border : shuntBorderOriginsAndFacing) {
-            if (TrainSignalCompat.isApproach(level, border.getFirst(), border.getSecond())) {
-                approachOccupied = true;
-                break;
+
+        // Island stall waiting for gates must never look like a parked station stop.
+        if (waitingOnGates(false)) {
+            parkedApproachSinceWorldTime = 0;
+            if (approach.centroid() != null) {
+                lastApproachCentroid = approach.centroid();
             }
+            armCrossingFromApproach(true);
+            return;
         }
-        if (islandOccupied || approachOccupied) {
-            lastTrainSeenWorldTime = level.getGameTime();
-            if (!automatedPowerOverride) {
-                alreadyNotifiedBells = false;
-                alreadyNotifiedGates = false;
-                alreadyNotifiedWigWags = false;
-                alreadyNotifiedVerticalWigWags = false;
-                setAutomatedPowered(true);
+
+        if (approach.occupied()) {
+            boolean positionMoved = updateApproachCentroidMotion(approach.centroid());
+            // Do not treat gate-crawl bookkeeping as motion — parked Create stock often has
+            // tiny entity jitter; centroid drift is the dwell source of truth.
+            boolean moving = positionMoved;
+
+            if (moving) {
+                // Still rolling, or just starting to leave a station — keep/force armed.
+                boolean wasParkedCleared = parkedApproachSinceWorldTime > 0
+                        && level.getGameTime() - parkedApproachSinceWorldTime >= STATION_DWELL_CLEAR_TICKS
+                        && !automatedPowerOverride;
+                parkedApproachSinceWorldTime = 0;
+                armCrossingFromApproach(true);
+                if (wasParkedCleared) {
+                    // Extra hold so gates get a full close window on departure.
+                    lastMovementWorldTime = level.getGameTime();
+                }
+                return;
             }
+
+            // Truly parked on approach — silence after a short dwell (even if gates are open).
+            if (parkedApproachSinceWorldTime <= 0) {
+                parkedApproachSinceWorldTime = level.getGameTime();
+            }
+            if (level.getGameTime() - parkedApproachSinceWorldTime < STATION_DWELL_CLEAR_TICKS) {
+                return;
+            }
+            lastMovementWorldTime = 0;
+            dropAutomatedCrossing();
+            return;
+        }
+
+        parkedApproachSinceWorldTime = 0;
+        lastApproachCentroid = null;
+        if (automatedPowerOverride && slowDepartureLatchActive()) {
+            armCrossingFromApproach(false);
         } else if (automatedPowerOverride && !holdingForCarriages() && !isPowered) {
+            dropAutomatedCrossing();
+        }
+    }
+
+    /** Island cleared and no second train on approach — open the crossing promptly. */
+    private void clearCrossingAfterIslandExit() {
+        sawIslandSinceArm = false;
+        departedThisCycle = true;
+        lastApproachCentroid = null;
+        lastMovementWorldTime = 0;
+        lastTrainSeenWorldTime = 0;
+        parkedApproachSinceWorldTime = 0;
+        dropAutomatedCrossing();
+    }
+
+    private void dropAutomatedCrossing() {
+        if (!automatedPowerOverride || isPowered) {
+            return;
+        }
+        alreadyNotifiedBells = false;
+        alreadyNotifiedGates = false;
+        alreadyNotifiedWigWags = false;
+        alreadyNotifiedVerticalWigWags = false;
+        setAutomatedPowered(false);
+        // Crossing off → always restore Create speed even if gate state was odd.
+        releaseAllCreateSpeedControl();
+    }
+
+    /**
+     * True only while an island train is forced to wait for gates. Must not include parked
+     * approach occupancy — that would keep station bells ringing forever.
+     */
+    private boolean waitingOnGates(boolean islandOccupied) {
+        if (allPairedGatesClosed() || !hasPairedGates()) {
+            return false;
+        }
+        return islandOccupied || !stalledCreateTrains.isEmpty();
+    }
+
+    private boolean hasPairedGates() {
+        for (BlockPos gatePos : crossingGateLocations) {
+            if (invalidCrossingGates.containsKey(gatePos)) {
+                continue;
+            }
+            BlockEntity te = level.getBlockEntity(gatePos);
+            if (te instanceof ICrossingGateBlockEntity && !te.isRemoved()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private CreateCompat.ApproachStatus sampleApproachStatus() {
+        List<BlockPos> islands = islandOrigins();
+        CreateCompat.ApproachStatus best = CreateCompat.ApproachStatus.CLEAR;
+        for (Tuple<BlockPos, Direction> border : shuntBorderOriginsAndFacing) {
+            CreateCompat.ApproachStatus status = CreateCompat.getApproachStatus(level, border.getFirst(),
+                    border.getSecond(), islands, 16.0);
+            if (!status.occupied()) {
+                continue;
+            }
+            if (!best.occupied() || status.moving()) {
+                best = status;
+            }
+        }
+        return best;
+    }
+
+    /** True when the approach train centroid moved since last sample (Create velocity is unreliable). */
+    private boolean updateApproachCentroidMotion(net.minecraft.world.phys.Vec3 centroid) {
+        if (centroid == null) {
+            return false;
+        }
+        if (lastApproachCentroid == null) {
+            // Establish baseline only — do not count as motion or station dwell never starts.
+            lastApproachCentroid = centroid;
+            return false;
+        }
+        double moved = lastApproachCentroid.distanceToSqr(centroid);
+        if (moved >= APPROACH_CENTROID_MOVE_SQR) {
+            lastApproachCentroid = centroid;
+            return true;
+        }
+        return false;
+    }
+
+    private void armCrossingFromApproach(boolean refreshMovementLatch) {
+        lastTrainSeenWorldTime = level.getGameTime();
+        if (refreshMovementLatch) {
+            lastMovementWorldTime = lastTrainSeenWorldTime;
+        }
+        if (!automatedPowerOverride) {
             alreadyNotifiedBells = false;
             alreadyNotifiedGates = false;
             alreadyNotifiedWigWags = false;
             alreadyNotifiedVerticalWigWags = false;
-            setAutomatedPowered(false);
+            setAutomatedPowered(true);
         }
     }
 
     private boolean holdingForCarriages() {
+        // Short gap only (1.12.2 cleared as soon as scans finished with islands empty).
         return lastTrainSeenWorldTime > 0
                 && level.getGameTime() - lastTrainSeenWorldTime < CARRIAGE_HOLD_TICKS;
+    }
+
+    /** After departure motion is seen, keep approach hot for slow Create acceleration. */
+    private boolean slowDepartureLatchActive() {
+        return lastMovementWorldTime > 0
+                && level.getGameTime() - lastMovementWorldTime < SLOW_DEPARTURE_LATCH_TICKS;
+    }
+
+    private List<BlockPos> islandOrigins() {
+        return shuntIslandOriginsAndFacing.stream().map(Tuple::getFirst).collect(Collectors.toList());
+    }
+
+    private boolean anyIslandOccupied() {
+        for (Tuple<BlockPos, Direction> island : shuntIslandOriginsAndFacing) {
+            if (TrainSignalCompat.isOccupied(level, island.getFirst(), island.getSecond())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * True while stock is near any island or on the span between paired islands (entry →
+     * reverse/exit). Borders are not part of this loop.
+     */
+    private boolean stillInIslandLoop() {
+        return CreateCompat.hasCarriageInIslandLoop(level, islandOrigins());
+    }
+
+    /**
+     * After the island loop is clear, only a train closing on an island is another approach.
+     * The same train rolling away down the opposite border does not count.
+     */
+    private boolean secondTrainStillApproaching(CreateCompat.ApproachStatus approach, boolean closing) {
+        return approach != null && approach.occupied() && closing;
+    }
+
+    /**
+     * True when the approach centroid got closer to an island since the last sample.
+     * One sample per game tick so scan completion cannot consume the delta.
+     */
+    private boolean approachIsClosing(net.minecraft.world.phys.Vec3 centroid) {
+        long now = level.getGameTime();
+        if (closingSampleTick == now) {
+            return closingSample;
+        }
+        closingSampleTick = now;
+        if (centroid == null || islandOrigins().isEmpty()) {
+            lastIslandApproachDist = Double.NaN;
+            closingSample = false;
+            return false;
+        }
+        double dist = nearestIslandDistance(centroid);
+        closingSample = !Double.isNaN(lastIslandApproachDist) && dist < lastIslandApproachDist - 0.2;
+        lastIslandApproachDist = dist;
+        return closingSample;
+    }
+
+    private double nearestIslandDistance(net.minecraft.world.phys.Vec3 pos) {
+        double best = Double.MAX_VALUE;
+        for (BlockPos island : islandOrigins()) {
+            if (island == null) {
+                continue;
+            }
+            best = Math.min(best, pos.distanceTo(net.minecraft.world.phys.Vec3.atCenterOf(island)));
+        }
+        return best;
+    }
+
+    private boolean anyMovingApproach() {
+        List<BlockPos> islands = islandOrigins();
+        for (Tuple<BlockPos, Direction> border : shuntBorderOriginsAndFacing) {
+            if (TrainSignalCompat.isApproachMoving(level, border.getFirst(), border.getSecond(), islands)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean anyApproachOccupied() {
+        List<BlockPos> islands = islandOrigins();
+        for (Tuple<BlockPos, Direction> border : shuntBorderOriginsAndFacing) {
+            if (TrainSignalCompat.isApproach(level, border.getFirst(), border.getSecond(), islands)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public void onPlaced(Level level) {
@@ -681,7 +1026,24 @@ public class RelayBlockEntity extends SyncableBlockEntity implements IScannerSub
     private final UUID islandRequest = UUID.fromString("da2e3487-9fe6-4369-80bc-4b5ce40f0530");
     private final UUID borderRequest = UUID.fromString("c4ba0fb7-3df0-4c18-9edf-491d825899d9");
     private long lastTrainSeenWorldTime = 0;
-    private static final int CARRIAGE_HOLD_TICKS = 200;
+    private long lastMovementWorldTime = 0;
+    private long parkedApproachSinceWorldTime = 0;
+    private net.minecraft.world.phys.Vec3 lastApproachCentroid = null;
+    /** True after island occupancy this cycle; cleared when the island loop is empty. */
+    private boolean sawIslandSinceArm = false;
+    /** Train already left this crossing; ignore it on the opposite approach until it is gone or returns. */
+    private boolean departedThisCycle = false;
+    private double lastIslandApproachDist = Double.NaN;
+    private long closingSampleTick = Long.MIN_VALUE;
+    private boolean closingSample = false;
+    /** Brief clear delay after last sighting (~1.5s). 1.12.2 cleared immediately on scan complete. */
+    private static final int CARRIAGE_HOLD_TICKS = 30;
+    /** Keep approach armed after departure motion so gates can finish closing (~5s). */
+    private static final int SLOW_DEPARTURE_LATCH_TICKS = 100;
+    /** Only silence after the approach train has been truly still this long (~2s). */
+    private static final int STATION_DWELL_CLEAR_TICKS = 40;
+    /** ~0.35 blocks of centroid drift counts as still moving / departing (ignores Create jitter). */
+    private static final double APPROACH_CENTROID_MOVE_SQR = 0.12;
 
     @Override
     public List<ScanRequest> getScanRequests() {
@@ -712,6 +1074,7 @@ public class RelayBlockEntity extends SyncableBlockEntity implements IScannerSub
         if (scanRequestID.equals(islandRequest)) {
             if (scanCompleteData.getTrainFound()) {
                 lastTrainSeenWorldTime = level.getGameTime();
+                lastMovementWorldTime = lastTrainSeenWorldTime;
                 if (!automatedPowerOverride) {
                     alreadyNotifiedBells = false;
                     alreadyNotifiedGates = false;
@@ -725,15 +1088,13 @@ public class RelayBlockEntity extends SyncableBlockEntity implements IScannerSub
             if (scanCompleteData.getTimedOut()) {
                 return;
             }
-            if (scanCompleteData.getTrainFound()) {
-                lastTrainSeenWorldTime = level.getGameTime();
-                if (!automatedPowerOverride) {
-                    alreadyNotifiedBells = false;
-                    alreadyNotifiedGates = false;
-                    alreadyNotifiedWigWags = false;
-                    alreadyNotifiedVerticalWigWags = false;
-                    setAutomatedPowered(true);
+            if (scanCompleteData.getTrainFound() && scanCompleteData.getTrainMovingTowardsDestination()) {
+                // Departing stock on the opposite border is not a new approach.
+                if (departedThisCycle) {
+                    return;
                 }
+                parkedApproachSinceWorldTime = 0;
+                armCrossingFromApproach(true);
                 scanCompleteData.cancelScanningForTileEntity();
             }
         }
@@ -744,24 +1105,51 @@ public class RelayBlockEntity extends SyncableBlockEntity implements IScannerSub
         if (!automatedPowerOverride) {
             return;
         }
-        if (holdingForCarriages()) {
+        // Island occupancy always wins — keep ringing while the train is on the island.
+        if (anyIslandOccupied()) {
+            sawIslandSinceArm = true;
+            parkedApproachSinceWorldTime = 0;
+            armCrossingFromApproach(true);
             return;
         }
-        for (Tuple<BlockPos, Direction> island : shuntIslandOriginsAndFacing) {
-            if (TrainSignalCompat.isOccupied(level, island.getFirst(), island.getSecond())) {
+        CreateCompat.ApproachStatus approach = sampleApproachStatus();
+        boolean closing = approachIsClosing(approach.centroid());
+        // After island entry: hold for reverse island loop, not border clear.
+        if (sawIslandSinceArm) {
+            if (waitingOnGates(false) || stillInIslandLoop() || secondTrainStillApproaching(approach, closing)) {
+                parkedApproachSinceWorldTime = 0;
+                armCrossingFromApproach(true);
                 return;
             }
+            clearCrossingAfterIslandExit();
+            return;
         }
-        for (Tuple<BlockPos, Direction> border : shuntBorderOriginsAndFacing) {
-            if (TrainSignalCompat.isApproach(level, border.getFirst(), border.getSecond())) {
+        if (departedThisCycle && !closing) {
+            dropAutomatedCrossing();
+            return;
+        }
+        // Island stall waiting for gates — keep armed.
+        if (waitingOnGates(false)) {
+            parkedApproachSinceWorldTime = 0;
+            armCrossingFromApproach(true);
+            return;
+        }
+        // Approach occupancy: drop only after station dwell stillness.
+        if (approach.occupied()) {
+            if (updateApproachCentroidMotion(approach.centroid())
+                    || parkedApproachSinceWorldTime <= 0
+                    || level.getGameTime() - parkedApproachSinceWorldTime < STATION_DWELL_CLEAR_TICKS) {
                 return;
             }
+            lastMovementWorldTime = 0;
+            dropAutomatedCrossing();
+            return;
         }
-        alreadyNotifiedBells = false;
-        alreadyNotifiedGates = false;
-        alreadyNotifiedWigWags = false;
-        alreadyNotifiedVerticalWigWags = false;
-        setAutomatedPowered(false);
+        if (slowDepartureLatchActive() || holdingForCarriages()) {
+            return;
+        }
+        // Match 1.12.2: once island/approach scans finish clear, drop the crossing promptly.
+        dropAutomatedCrossing();
     }
 
     @Override

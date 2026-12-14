@@ -40,7 +40,9 @@ public abstract class ShuntBlockBase extends Block implements EntityBlock {
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
-        return defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, com.gamearoosdevelopment.realistictrafficcontrol.util.CustomAngleCalculator.horizontalFacingForPlacement(context));
+        // Match 1.12.2 BlockShuntBase: use the placer's look direction so the scan axis
+        // follows the track the player is facing, not the clicked block face.
+        return defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, context.getHorizontalDirection());
     }
 
     @Override
@@ -80,8 +82,15 @@ public abstract class ShuntBlockBase extends Block implements EntityBlock {
         if (level.isClientSide) {
             return;
         }
-        if (level.getBlockEntity(pos) instanceof ShuntBaseBlockEntity shunt && !shunt.setOrigin()
-                && placer instanceof Player player) {
+        if (!(level.getBlockEntity(pos) instanceof ShuntBaseBlockEntity shunt)) {
+            return;
+        }
+        // Create signal-style items already wrote the targeted track in placeBlock; only auto-find
+        // when no explicit origin was bound (IR / legacy placement).
+        if (shunt.hasBoundTrackOrigin()) {
+            return;
+        }
+        if (!shunt.setOrigin() && placer instanceof Player player) {
             player.displayClientMessage(
                     net.minecraft.network.chat.Component.literal("WARNING - no track found nearby"), false);
         }

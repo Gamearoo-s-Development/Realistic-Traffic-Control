@@ -8,12 +8,14 @@ import com.gamearoosdevelopment.realistictrafficcontrol.compat.CreateCompat;
 import com.gamearoosdevelopment.realistictrafficcontrol.util.ImmersiveRailroadingHelper;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
 
 public abstract class ShuntBaseBlockEntity extends BlockEntity {
@@ -43,19 +45,39 @@ public abstract class ShuntBaseBlockEntity extends BlockEntity {
         if (level == null) {
             return false;
         }
+        Direction facing = null;
+        if (getBlockState().hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
+            facing = getBlockState().getValue(BlockStateProperties.HORIZONTAL_FACING);
+        }
         Vec3 origin = ImmersiveRailroadingHelper.findOrigin(worldPosition, level);
         if (origin.y == -1) {
-            Vec3 createOrigin = CreateCompat.findTrackOrigin(worldPosition, level);
+            Vec3 createOrigin = CreateCompat.findTrackOrigin(worldPosition, level, facing);
             if (createOrigin != null) {
                 origin = createOrigin;
             }
         }
         trackOrigin = BlockPos.containing(origin);
         setChanged();
-        return trackOrigin.getY() != -1;
+        return !CreateCompat.isInvalidOrigin(trackOrigin);
+    }
+
+    /** Binds this shunt to an explicitly targeted Create track block (signal-style placement). */
+    public void setTrackOrigin(BlockPos origin) {
+        if (origin == null) {
+            return;
+        }
+        trackOrigin = origin.immutable();
+        setChanged();
+    }
+
+    public boolean hasBoundTrackOrigin() {
+        return !CreateCompat.isInvalidOrigin(trackOrigin);
     }
 
     public BlockPos getTrackOrigin() {
+        if (CreateCompat.isInvalidOrigin(trackOrigin) && level != null && !level.isClientSide) {
+            setOrigin();
+        }
         return trackOrigin;
     }
 

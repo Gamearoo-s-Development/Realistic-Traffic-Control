@@ -1,5 +1,7 @@
 package com.gamearoosdevelopment.realistictrafficcontrol.compat;
 
+import java.util.List;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
@@ -9,13 +11,17 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 /**
  * Create / Extended Signals / redstone "ghost signal" for distant crossing approaches.
  * A powered or red train signal next to a shunt is treated as occupancy so relays do not
- * have to scan hundreds of blocks of rolling stock.
+ * have to scan hundreds of blocks of rolling stock. Create carriages near the origin are
+ * also treated as occupancy so island/border shunts work without Create signals.
  */
 public final class TrainSignalCompat {
 
     private static final String CREATE_SIGNAL_BE =
             "com.simibubi.create.content.trains.signal.SignalBlockEntity";
     private static final int SEARCH = 2;
+    /** Match CreateCompat island stop/clear — not a wide bubble past the crossing. */
+    private static final double CREATE_ISLAND_RADIUS = CreateCompat.ISLAND_STOP_DISTANCE;
+    private static final double CREATE_APPROACH_RADIUS = 16.0;
 
     private TrainSignalCompat() {
     }
@@ -31,15 +37,50 @@ public final class TrainSignalCompat {
 
     /** Border / approach: red, yellow, reserved, or wired redstone. */
     public static boolean isApproach(Level level, BlockPos origin, Direction facing) {
-        return isOccupied(level, origin, facing, true);
+        return isApproach(level, origin, facing, null);
+    }
+
+    /**
+     * Border approach circuit: Create carriage on the border→island corridor (or signal/redstone).
+     * Presence arms the crossing immediately so gates have time before the island.
+     */
+    public static boolean isApproach(Level level, BlockPos origin, Direction facing,
+            List<BlockPos> islandDestinations) {
+        return isOccupied(level, origin, facing, true, islandDestinations);
+    }
+
+    /** Approach occupied and currently moving (used for station-dwell decisions). */
+    public static boolean isApproachMoving(Level level, BlockPos origin, Direction facing,
+            List<BlockPos> islandDestinations) {
+        if (level == null || origin == null || CreateCompat.isInvalidOrigin(origin) || !level.isLoaded(origin)) {
+            return false;
+        }
+        CreateCompat.ApproachStatus status = CreateCompat.getApproachStatus(level, origin, facing,
+                islandDestinations, CREATE_APPROACH_RADIUS);
+        return status.occupied() && status.moving();
     }
 
     private static boolean isOccupied(Level level, BlockPos origin, Direction facing, boolean approach) {
-        if (level == null || origin == null || origin.getY() < 0) {
+        return isOccupied(level, origin, facing, approach, null);
+    }
+
+    private static boolean isOccupied(Level level, BlockPos origin, Direction facing, boolean approach,
+            List<BlockPos> islandDestinations) {
+        if (level == null || origin == null || CreateCompat.isInvalidOrigin(origin)) {
             return false;
         }
         if (!level.isLoaded(origin)) {
             return false;
+        }
+        // Island: any nearby Create carriage keeps the crossing on.
+        // Border: any Create carriage on the approach corridor arms immediately (track circuit).
+        if (approach) {
+            if (CreateCompat.hasApproachOccupancy(level, origin, facing, islandDestinations,
+                    CREATE_APPROACH_RADIUS)) {
+                return true;
+            }
+        } else if (CreateCompat.hasCarriageNear(level, origin, CREATE_ISLAND_RADIUS)) {
+            return true;
         }
         if (level.hasNeighborSignal(origin)) {
             return true;

@@ -17,8 +17,9 @@ public final class BellSoundHandler {
         if (sound == null) {
             return;
         }
+        // Hard 20-block hear distance — vanilla attenuation alone was still carrying map-wide.
         LoopableBlockEntitySound instance =
-                new LoopableBlockEntitySound(sound.value(), be, be.getBlockPos(), 1.0F, 1.0F);
+                new LoopableBlockEntitySound(sound.value(), be, be.getBlockPos(), 0.35F, 1.0F, 20.0F);
         Minecraft.getInstance().getSoundManager().play(instance);
     }
 
