@@ -1,8 +1,6 @@
 package com.gamearoosdevelopment.realistictrafficcontrol.compat;
 
-import java.lang.reflect.Method;
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -13,21 +11,13 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 /**
  * Create / Extended Signals / redstone "ghost signal" for distant crossing approaches.
  * A powered or red train signal next to a shunt is treated as occupancy so relays do not
- * have to scan hundreds of blocks of rolling stock. Create carriages near the origin are
- * also treated as occupancy so island/border shunts work without Create signals.
+ * have to scan hundreds of blocks of rolling stock.
  */
 public final class TrainSignalCompat {
 
     private static final String CREATE_SIGNAL_BE =
             "com.simibubi.create.content.trains.signal.SignalBlockEntity";
     private static final int SEARCH = 2;
-    /** Match CreateCompat island stop/clear — not a wide bubble past the crossing. */
-    private static final double CREATE_ISLAND_RADIUS = CreateCompat.ISLAND_STOP_DISTANCE;
-    private static final double CREATE_APPROACH_RADIUS = 16.0;
-
-    private static volatile Class<?> cachedCreateSignalBe;
-    private static final ConcurrentHashMap<String, Method> METHOD_CACHE = new ConcurrentHashMap<>();
-    private static final ConcurrentHashMap<String, Boolean> MISSING_METHOD = new ConcurrentHashMap<>();
 
     private TrainSignalCompat() {
     }
@@ -43,50 +33,15 @@ public final class TrainSignalCompat {
 
     /** Border / approach: red, yellow, reserved, or wired redstone. */
     public static boolean isApproach(Level level, BlockPos origin, Direction facing) {
-        return isApproach(level, origin, facing, null);
-    }
-
-    /**
-     * Border approach circuit: Create carriage on the border→island corridor (or signal/redstone).
-     * Presence arms the crossing immediately so gates have time before the island.
-     */
-    public static boolean isApproach(Level level, BlockPos origin, Direction facing,
-            List<BlockPos> islandDestinations) {
-        return isOccupied(level, origin, facing, true, islandDestinations);
-    }
-
-    /** Approach occupied and currently moving (used for station-dwell decisions). */
-    public static boolean isApproachMoving(Level level, BlockPos origin, Direction facing,
-            List<BlockPos> islandDestinations) {
-        if (level == null || origin == null || CreateCompat.isInvalidOrigin(origin) || !level.isLoaded(origin)) {
-            return false;
-        }
-        CreateCompat.ApproachStatus status = CreateCompat.getApproachStatus(level, origin, facing,
-                islandDestinations, CREATE_APPROACH_RADIUS);
-        return status.occupied() && status.moving();
+        return isOccupied(level, origin, facing, true);
     }
 
     private static boolean isOccupied(Level level, BlockPos origin, Direction facing, boolean approach) {
-        return isOccupied(level, origin, facing, approach, null);
-    }
-
-    private static boolean isOccupied(Level level, BlockPos origin, Direction facing, boolean approach,
-            List<BlockPos> islandDestinations) {
-        if (level == null || origin == null || CreateCompat.isInvalidOrigin(origin)) {
+        if (level == null || origin == null || origin.getY() < 0) {
             return false;
         }
         if (!level.isLoaded(origin)) {
             return false;
-        }
-        // Island: any nearby Create carriage keeps the crossing on.
-        // Border: any Create carriage on the approach corridor arms immediately (track circuit).
-        if (approach) {
-            if (CreateCompat.hasApproachOccupancy(level, origin, facing, islandDestinations,
-                    CREATE_APPROACH_RADIUS)) {
-                return true;
-            }
-        } else if (CreateCompat.hasCarriageNear(level, origin, CREATE_ISLAND_RADIUS)) {
-            return true;
         }
         if (level.hasNeighborSignal(origin)) {
             return true;
@@ -139,17 +94,12 @@ public final class TrainSignalCompat {
                 return true;
             }
         }
-        Class<?> createSignal = cachedCreateSignalBe;
-        if (createSignal == null) {
-            try {
-                createSignal = Class.forName(CREATE_SIGNAL_BE, false, TrainSignalCompat.class.getClassLoader());
-                cachedCreateSignalBe = createSignal;
-            } catch (ClassNotFoundException | LinkageError ignored) {
-                return false;
+        try {
+            Class<?> createSignal = Class.forName(CREATE_SIGNAL_BE, false, TrainSignalCompat.class.getClassLoader());
+            if (createSignal.isInstance(be)) {
+                return createStateOccupied(invoke(be, "getState"), approach);
             }
-        }
-        if (createSignal.isInstance(be)) {
-            return createStateOccupied(invoke(be, "getState"), approach);
+        } catch (ClassNotFoundException | LinkageError ignored) {
         }
         return false;
     }
@@ -184,32 +134,28 @@ public final class TrainSignalCompat {
         if (target == null) {
             return null;
         }
-        Class<?> clazz = target.getClass();
-        String key = clazz.getName() + "#" + method + "#" + args.length;
-        Method cached = METHOD_CACHE.get(key);
-        if (cached != null) {
-            try {
-                return cached.invoke(target, args);
-            } catch (ReflectiveOperationException ignored) {
-                return null;
-            }
-        }
-        if (MISSING_METHOD.containsKey(key)) {
-            return null;
-        }
         try {
-            for (Method candidate : clazz.getMethods()) {
+            for (var candidate : target.getClass().getMethods()) {
                 if (!candidate.getName().equals(method) || candidate.getParameterCount() != args.length) {
                     continue;
                 }
-                candidate.setAccessible(true);
-                METHOD_CACHE.put(key, candidate);
                 return candidate.invoke(target, args);
             }
-            MISSING_METHOD.put(key, Boolean.TRUE);
         } catch (ReflectiveOperationException ignored) {
-            MISSING_METHOD.put(key, Boolean.TRUE);
         }
         return null;
     }
+
+    /** 5.0 Scanner/Relay overload — carriage corridors stay in CreateCompat/relay. */
+    public static boolean isApproach(Level level, BlockPos origin, Direction facing,
+            List<BlockPos> islandDestinations) {
+        return isApproach(level, origin, facing);
+    }
+
+    /** Relays should use CreateCompat.getApproachStatus for motion; stub for compat. */
+    public static boolean isApproachMoving(Level level, BlockPos origin, Direction facing,
+            List<BlockPos> islandDestinations) {
+        return false;
+    }
+
 }
