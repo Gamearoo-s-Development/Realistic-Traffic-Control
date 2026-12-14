@@ -118,8 +118,22 @@ public class RelayBlockEntity extends SyncableBlockEntity implements IScannerSub
         if (level.getGameTime() % 5L == 0L) {
             refreshManualPower();
         }
-        refreshGhostSignals();
-        holdCreateTrainsUntilGatesClosed();
+
+        // Create shunt scans are cheap (segment samples) + shared per-tick budget — no load delay.
+        if (ModRealisticTrafficControl.CREATE_INSTALLED) {
+            if (level.getGameTime() % 5L == 0L
+                    && com.gamearoosdevelopment.realistictrafficcontrol.compat.create.CreateIntegrationGate
+                            .tryConsumeExpensiveOp(level)) {
+                refreshGhostSignals();
+            }
+            if (getPowered()
+                    && com.gamearoosdevelopment.realistictrafficcontrol.compat.create.CreateIntegrationGate
+                            .tryConsumeExpensiveOp(level)) {
+                holdCreateTrainsUntilGatesClosed();
+            } else if (!getPowered()) {
+                releaseAllCreateSpeedControl();
+            }
+        }
 
         if ((ModRealisticTrafficControl.IR_INSTALLED || ModRealisticTrafficControl.TRACK_API_INSTALLED
                 || ModRealisticTrafficControl.CREATE_INSTALLED)

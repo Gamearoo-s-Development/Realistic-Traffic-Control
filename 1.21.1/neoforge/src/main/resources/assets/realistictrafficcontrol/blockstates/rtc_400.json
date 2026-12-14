@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=south": { "model": "realistictrafficcontrol:block/rtc_400" },
+    "facing=west": { "model": "realistictrafficcontrol:block/rtc_400", "y": 90 },
+    "facing=north": { "model": "realistictrafficcontrol:block/rtc_400", "y": 180 },
+    "facing=east": { "model": "realistictrafficcontrol:block/rtc_400", "y": 270 }
+  }
+}

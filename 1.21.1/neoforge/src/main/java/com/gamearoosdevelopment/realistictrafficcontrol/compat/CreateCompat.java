@@ -2,6 +2,7 @@ package com.gamearoosdevelopment.realistictrafficcontrol.compat;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.gamearoosdevelopment.realistictrafficcontrol.ModRealisticTrafficControl;
 import com.gamearoosdevelopment.realistictrafficcontrol.scanner.ScanRequest;
@@ -10,7 +11,9 @@ import com.gamearoosdevelopment.realistictrafficcontrol.util.Tuple;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -35,6 +38,10 @@ public final class CreateCompat {
     private static volatile Class<?> contraptionEntityClass;
     private static volatile Class<?> carriageEntityClass;
     private static volatile Class<?> trackBlockClass;
+
+    /** EntityType → carriage? — avoids string/registry work per entity in large getEntities. */
+    private static final ConcurrentHashMap<EntityType<?>, Boolean> CARRIAGE_TYPE_CACHE =
+            new ConcurrentHashMap<>();
 
     private CreateCompat() {
     }
@@ -275,17 +282,23 @@ public final class CreateCompat {
                 Vec3 forward = facing != null
                         ? new Vec3(facing.getStepX(), facing.getStepY(), facing.getStepZ())
                         : Vec3.ZERO;
-                AABB volume = buildApproachVolume(start, forward, islands, APPROACH_CRAWL_DISTANCE);
-                for (Entity entity : level.getEntities((Entity) null, volume,
-                        candidate -> isTrainCarriage(candidate, type)
-                                && isInApproachCorridor(candidate.position(), start, forward, islands)
-                                && isInCrawlBand(candidate.position(), islands, stopSqr, crawlSqr))) {
-                    Object carriage = resolveCarriage(entity);
-                    Object train = carriage == null ? null : trainFromCarriage(carriage);
-                    if (train == null || stalled.contains(train) || !slowed.add(train)) {
+                for (BlockPos island : islands) {
+                    if (island == null) {
                         continue;
                     }
-                    slowTrain(train);
+                    forEachCarriageAlongSegment(level, type, start, Vec3.atCenterOf(island),
+                            APPROACH_CORRIDOR_INFLATE, entity -> {
+                                if (!isInApproachCorridor(entity.position(), start, forward, islands)
+                                        || !isInCrawlBand(entity.position(), islands, stopSqr, crawlSqr)) {
+                                    return;
+                                }
+                                Object carriage = resolveCarriage(entity);
+                                Object train = carriage == null ? null : trainFromCarriage(carriage);
+                                if (train == null || stalled.contains(train) || !slowed.add(train)) {
+                                    return;
+                                }
+                                slowTrain(train);
+                            });
                 }
             }
         } else if (borderOrigins != null && islands.isEmpty()) {
@@ -509,37 +522,21 @@ public final class CreateCompat {
         }
 
         double stopSqr = square(ISLAND_STOP_DISTANCE);
-        AABB volume = null;
+        // Small boxes at each island — never one AABB spanning the whole crossing.
         for (BlockPos island : islands) {
-            AABB islandBox = new AABB(island).inflate(ISLAND_STOP_DISTANCE + 1.0);
-            volume = volume == null ? islandBox : volume.minmax(islandBox);
+            if (anyCarriageInBox(level, type, new AABB(island).inflate(ISLAND_STOP_DISTANCE + 1.0),
+                    e -> e.position().distanceToSqr(Vec3.atCenterOf(island)) <= stopSqr)) {
+                return true;
+            }
         }
         if (islands.size() >= 2) {
             for (int i = 0; i < islands.size(); i++) {
                 Vec3 a = Vec3.atCenterOf(islands.get(i));
                 for (int j = i + 1; j < islands.size(); j++) {
                     Vec3 b = Vec3.atCenterOf(islands.get(j));
-                    volume = volume.minmax(new AABB(a, b).inflate(ISLAND_LOOP_INFLATE));
-                }
-            }
-        }
-
-        for (Entity entity : level.getEntities((Entity) null, volume,
-                candidate -> isTrainCarriage(candidate, type))) {
-            Vec3 pos = entity.position();
-            for (BlockPos island : islands) {
-                if (pos.distanceToSqr(Vec3.atCenterOf(island)) <= stopSqr) {
-                    return true;
-                }
-            }
-            if (islands.size() >= 2) {
-                for (int i = 0; i < islands.size(); i++) {
-                    Vec3 a = Vec3.atCenterOf(islands.get(i));
-                    for (int j = i + 1; j < islands.size(); j++) {
-                        Vec3 b = Vec3.atCenterOf(islands.get(j));
-                        if (isOnIslandSpan(pos, a, b)) {
-                            return true;
-                        }
+                    if (anyCarriageAlongSegment(level, type, a, b, ISLAND_LOOP_INFLATE,
+                            e -> isOnIslandSpan(e.position(), a, b))) {
+                        return true;
                     }
                 }
             }
@@ -592,33 +589,68 @@ public final class CreateCompat {
         Vec3 forward = facing != null
                 ? new Vec3(facing.getStepX(), facing.getStepY(), facing.getStepZ())
                 : Vec3.ZERO;
-        AABB bb = buildApproachVolume(start, forward, islandDestinations, radius);
 
-        boolean occupied = false;
+        java.util.HashSet<Integer> seen = new java.util.HashSet<>();
+        java.util.ArrayList<Entity> hits = new java.util.ArrayList<>();
+        // Small boxes along corridor — never one AABB spanning border→island.
+        if (islandDestinations != null && !islandDestinations.isEmpty()) {
+            for (BlockPos island : islandDestinations) {
+                if (island == null || isInvalidOrigin(island)) {
+                    continue;
+                }
+                forEachCarriageAlongSegment(level, type, start, Vec3.atCenterOf(island),
+                        APPROACH_CORRIDOR_INFLATE, entity -> {
+                            if (seen.add(entity.getId())
+                                    && isInApproachCorridor(entity.position(), start, forward,
+                                            islandDestinations)) {
+                                hits.add(entity);
+                            }
+                        });
+            }
+            forEachCarriageAlongSegment(level, type, start, start, APPROACH_CORRIDOR_INFLATE, entity -> {
+                if (seen.add(entity.getId())
+                        && entity.position().distanceToSqr(start) <= square(APPROACH_CORRIDOR_INFLATE)) {
+                    hits.add(entity);
+                }
+            });
+        } else if (forward.lengthSqr() > 1.0E-6) {
+            double look = Math.min(APPROACH_LOOKAHEAD_BLOCKS, Math.max(radius, 16.0));
+            forEachCarriageAlongSegment(level, type, start, start.add(forward.scale(look)),
+                    APPROACH_CORRIDOR_INFLATE, entity -> {
+                        if (seen.add(entity.getId())
+                                && isInApproachCorridor(entity.position(), start, forward, null)) {
+                            hits.add(entity);
+                        }
+                    });
+        } else {
+            forEachCarriageAlongSegment(level, type, start, start, Math.max(radius, APPROACH_CORRIDOR_INFLATE),
+                    entity -> {
+                        if (seen.add(entity.getId())) {
+                            hits.add(entity);
+                        }
+                    });
+        }
+
+        if (hits.isEmpty()) {
+            return ApproachStatus.CLEAR;
+        }
         boolean moving = false;
         double sumX = 0.0;
         double sumY = 0.0;
         double sumZ = 0.0;
-        int count = 0;
-        for (Entity entity : level.getEntities((Entity) null, bb,
-                candidate -> isTrainCarriage(candidate, type)
-                        && isInApproachCorridor(candidate.position(), start, forward, islandDestinations))) {
-            occupied = true;
+        for (Entity entity : hits) {
             Vec3 pos = entity.position();
             sumX += pos.x;
             sumY += pos.y;
             sumZ += pos.z;
-            count++;
-            // Create trains often report ~0 vanilla velocity; also treat any frame-to-frame
-            // position change as motion so the crossing does not clear mid-approach.
             Vec3 movement = entityMovement(entity);
             if (movement.lengthSqr() >= APPROACH_MOTION_LEN_SQR
                     || pos.distanceToSqr(entity.xOld, entity.yOld, entity.zOld) >= 1.0E-4) {
                 moving = true;
             }
         }
-        Vec3 centroid = count > 0 ? new Vec3(sumX / count, sumY / count, sumZ / count) : null;
-        return occupied ? new ApproachStatus(true, moving, centroid) : ApproachStatus.CLEAR;
+        int count = hits.size();
+        return new ApproachStatus(true, moving, new Vec3(sumX / count, sumY / count, sumZ / count));
     }
 
     /** @deprecated use {@link #getApproachStatus} — kept for call sites that only need moving approach. */
@@ -735,15 +767,31 @@ public final class CreateCompat {
         carriageEntityClass = type;
 
         List<BlockPos> destinations = request.getEndingPositions();
-        AABB scanVolume = buildScanVolume(request, destinations, maxDistance);
+        Vec3 start = Vec3.atCenterOf(request.getStartingPos());
         boolean found = false;
         boolean movingTowardsDestination = false;
-
-        for (Entity entity : level.getEntities((Entity) null, scanVolume,
-                candidate -> isTrainCarriage(candidate, type) && isInRequestCorridor(candidate, request, maxDistance))) {
+        java.util.HashSet<Integer> seen = new java.util.HashSet<>();
+        java.util.ArrayList<Entity> hits = new java.util.ArrayList<>();
+        if (destinations != null && !destinations.isEmpty()) {
+            for (BlockPos destination : destinations) {
+                forEachCarriageAlongSegment(level, type, start, Vec3.atCenterOf(destination), 12.0, entity -> {
+                    if (seen.add(entity.getId()) && isInRequestCorridor(entity, request, maxDistance)) {
+                        hits.add(entity);
+                    }
+                });
+            }
+        } else {
+            Direction direction = request.getStartDirection();
+            Vec3 end = start.add(direction.getStepX() * maxDistance, direction.getStepY() * maxDistance,
+                    direction.getStepZ() * maxDistance);
+            forEachCarriageAlongSegment(level, type, start, end, 12.0, entity -> {
+                if (seen.add(entity.getId()) && isInRequestCorridor(entity, request, maxDistance)) {
+                    hits.add(entity);
+                }
+            });
+        }
+        for (Entity entity : hits) {
             found = true;
-            // Only stock closing on the island counts as an approach. A train that just
-            // cleared and is rolling out the opposite border is not a second approach.
             if (isMovingTowardsDestination(entity, request, destinations)) {
                 movingTowardsDestination = true;
             }
@@ -756,20 +804,83 @@ public final class CreateCompat {
     }
 
     private static boolean isTrainCarriage(Entity entity, Class<?> carriageType) {
+        if (entity == null) {
+            return false;
+        }
         if (carriageType != null && carriageType.isInstance(entity)) {
             return true;
         }
+        EntityType<?> type = entity.getType();
+        Boolean cached = CARRIAGE_TYPE_CACHE.get(type);
+        if (cached != null) {
+            return cached;
+        }
+        boolean match = false;
         String className = entity.getClass().getName();
         if (className.contains("CarriageContraption") || className.contains("CarriageBogey")
                 || className.contains("train.entity")) {
+            match = true;
+        } else {
+            ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(type);
+            if (key != null && "create".equals(key.getNamespace())) {
+                String path = key.getPath();
+                match = path.contains("carriage") || path.contains("train") || path.contains("contraption");
+            }
+        }
+        CARRIAGE_TYPE_CACHE.put(type, match);
+        return match;
+    }
+
+    /**
+     * Query carriages with small boxes along a corridor instead of one giant AABB
+     * (border→island spans were scanning half the world and freezing ticks).
+     */
+    private static boolean anyCarriageAlongSegment(Level level, Class<?> carriageType, Vec3 start, Vec3 end,
+            double inflate, java.util.function.Predicate<Entity> extra) {
+        Vec3 delta = end.subtract(start);
+        double length = Math.sqrt(delta.lengthSqr());
+        if (length < 1.0E-3) {
+            return anyCarriageInBox(level, carriageType, new AABB(start, start).inflate(inflate), extra);
+        }
+        // Step ~12 blocks so a 100-block approach is ~9 tiny queries, not one mega-box.
+        int steps = Math.max(1, (int) Math.ceil(length / 12.0));
+        Vec3 step = delta.scale(1.0 / steps);
+        for (int i = 0; i <= steps; i++) {
+            Vec3 sample = start.add(step.scale(i));
+            if (anyCarriageInBox(level, carriageType, new AABB(sample, sample).inflate(inflate), extra)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean anyCarriageInBox(Level level, Class<?> carriageType, AABB box,
+            java.util.function.Predicate<Entity> extra) {
+        for (Entity entity : level.getEntities((Entity) null, box,
+                candidate -> isTrainCarriage(candidate, carriageType)
+                        && (extra == null || extra.test(candidate)))) {
             return true;
         }
-        var key = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
-        if (key == null || !"create".equals(key.getNamespace())) {
-            return false;
+        return false;
+    }
+
+    private static void forEachCarriageAlongSegment(Level level, Class<?> carriageType, Vec3 start, Vec3 end,
+            double inflate, java.util.function.Consumer<Entity> consumer) {
+        Vec3 delta = end.subtract(start);
+        double length = Math.sqrt(delta.lengthSqr());
+        int steps = length < 1.0E-3 ? 0 : Math.max(1, (int) Math.ceil(length / 12.0));
+        Vec3 step = steps == 0 ? Vec3.ZERO : delta.scale(1.0 / steps);
+        java.util.HashSet<Integer> seen = new java.util.HashSet<>();
+        for (int i = 0; i <= steps; i++) {
+            Vec3 sample = start.add(step.scale(i));
+            AABB box = new AABB(sample, sample).inflate(inflate);
+            for (Entity entity : level.getEntities((Entity) null, box,
+                    candidate -> isTrainCarriage(candidate, carriageType))) {
+                if (seen.add(entity.getId())) {
+                    consumer.accept(entity);
+                }
+            }
         }
-        String path = key.getPath();
-        return path.contains("carriage") || path.contains("train") || path.contains("contraption");
     }
 
     private static AABB buildScanVolume(ScanRequest request, List<BlockPos> destinations, int maxDistance) {

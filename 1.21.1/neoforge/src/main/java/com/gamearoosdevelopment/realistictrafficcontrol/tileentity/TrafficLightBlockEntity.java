@@ -43,6 +43,8 @@ public class TrafficLightBlockEntity extends BlockEntity {
     private boolean hasPole = false;
     private boolean suppressHorizontalBar = false;
     private Direction configuredApproachFacing = null;
+    /** When set, an RTC-400 owns bulb aspects; control-box / redstone must not override. */
+    private BlockPos rtc400ControllerPos = null;
 
     public TrafficLightBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.TRAFFIC_LIGHT.get(), pos, state);
@@ -167,7 +169,147 @@ public class TrafficLightBlockEntity extends BlockEntity {
         return allowFlashBySlot.getOrDefault(slot, true);
     }
 
+    public boolean isExternallyControlledByRtc400() {
+        return rtc400ControllerPos != null;
+    }
+
+    public BlockPos getRtc400ControllerPos() {
+        return rtc400ControllerPos;
+    }
+
+    public void setRtc400Controller(BlockPos controllerPos) {
+        BlockPos next = controllerPos == null ? null : controllerPos.immutable();
+        if (java.util.Objects.equals(rtc400ControllerPos, next)) {
+            return;
+        }
+        this.rtc400ControllerPos = next;
+        setChanged();
+    }
+
+    public void clearRtc400Controller(BlockPos controllerPos) {
+        if (rtc400ControllerPos != null && rtc400ControllerPos.equals(controllerPos)) {
+            rtc400ControllerPos = null;
+            // Fail-safe: show red until standalone control resumes.
+            applyRtc400Aspect(com.gamearoosdevelopment.realistictrafficcontrol.signals.RTCSignalAspect.RED, true);
+        }
+    }
+
+    /** Clears red/yellow/green (and straight aliases) without enabling DontCross. */
+    public void powerOffAllRailwayBulbs() {
+        for (int i = 0; i < bulbCount; i++) {
+            activeBySlot.put(i, false);
+            flashBySlot.put(i, false);
+            EnumTrafficLightBulbTypes sel = activeBulbSelectionBySlot.get(i);
+            if (sel == EnumTrafficLightBulbTypes.Red || sel == EnumTrafficLightBulbTypes.Red2
+                    || sel == EnumTrafficLightBulbTypes.StraightRed || sel == EnumTrafficLightBulbTypes.RedX
+                    || sel == EnumTrafficLightBulbTypes.Yellow || sel == EnumTrafficLightBulbTypes.StraightYellow
+                    || sel == EnumTrafficLightBulbTypes.Green || sel == EnumTrafficLightBulbTypes.StraightGreen) {
+                activeBulbSelectionBySlot.remove(i);
+            }
+        }
+        markDirtyAndSync();
+    }
+
+    /**
+     * RTC-400 aspect drive. Lights the matching installed bulb when present; otherwise forces the
+     * conventional vertical railroad slot (0=red, 1=yellow, 2=green) so the head never stays dark
+     * except during the flashing-yellow OFF phase.
+     */
+    public void applyRtc400Aspect(
+            com.gamearoosdevelopment.realistictrafficcontrol.signals.RTCSignalAspect aspect,
+            boolean flashingYellowLit) {
+        for (int i = 0; i < bulbCount; i++) {
+            activeBySlot.put(i, false);
+            flashBySlot.put(i, false);
+        }
+        activeBulbSelectionBySlot.clear();
+
+        if (aspect == com.gamearoosdevelopment.realistictrafficcontrol.signals.RTCSignalAspect.FLASHING_YELLOW
+                && !flashingYellowLit) {
+            markDirtyAndSync();
+            return;
+        }
+
+        EnumTrafficLightBulbTypes color = switch (aspect) {
+            case RED -> EnumTrafficLightBulbTypes.Red;
+            case YELLOW, FLASHING_YELLOW -> EnumTrafficLightBulbTypes.Yellow;
+            case GREEN -> EnumTrafficLightBulbTypes.Green;
+        };
+        EnumTrafficLightBulbTypes[] aliases = switch (aspect) {
+            case RED -> new EnumTrafficLightBulbTypes[] {
+                    EnumTrafficLightBulbTypes.Red, EnumTrafficLightBulbTypes.Red2,
+                    EnumTrafficLightBulbTypes.StraightRed, EnumTrafficLightBulbTypes.RedX };
+            case YELLOW, FLASHING_YELLOW -> new EnumTrafficLightBulbTypes[] {
+                    EnumTrafficLightBulbTypes.Yellow, EnumTrafficLightBulbTypes.StraightYellow };
+            case GREEN -> new EnumTrafficLightBulbTypes[] {
+                    EnumTrafficLightBulbTypes.Green, EnumTrafficLightBulbTypes.StraightGreen };
+        };
+
+        // Light every matching installed bulb (dual-head frames need both heads to mimic).
+        boolean litAny = false;
+        for (int i = 0; i < bulbCount; i++) {
+            EnumTrafficLightBulbTypes match = null;
+            for (EnumTrafficLightBulbTypes type : aliases) {
+                if (bulbsBySlot.get(i) == type || secondaryBulbsBySlot.get(i) == type) {
+                    match = type;
+                    break;
+                }
+            }
+            if (match != null) {
+                activeBySlot.put(i, true);
+                flashBySlot.put(i, false);
+                activeBulbSelectionBySlot.put(i, match);
+                litAny = true;
+            }
+        }
+        if (!litAny) {
+            // Conventional vertical 3-light railroad order when types are missing/empty.
+            // For taller/dual frames, light every conventional slot of that color.
+            int[] fallbackSlots = conventionalSlotsForAspect(aspect, bulbCount);
+            for (int slot : fallbackSlots) {
+                if (!bulbsBySlot.containsKey(slot) && !secondaryBulbsBySlot.containsKey(slot)) {
+                    bulbsBySlot.put(slot, color);
+                }
+                activeBySlot.put(slot, true);
+                flashBySlot.put(slot, false);
+                activeBulbSelectionBySlot.put(slot, color);
+            }
+        }
+        markDirtyAndSync();
+    }
+
+    /** Conventional R/Y/G slot indices for 3-light heads; repeats every 3 slots on dual frames. */
+    private static int[] conventionalSlotsForAspect(
+            com.gamearoosdevelopment.realistictrafficcontrol.signals.RTCSignalAspect aspect, int bulbCount) {
+        int offset = switch (aspect) {
+            case RED -> 0;
+            case YELLOW, FLASHING_YELLOW -> 1;
+            case GREEN -> 2;
+        };
+        int heads = Math.max(1, bulbCount / 3);
+        if (bulbCount < 3) {
+            return new int[] { Math.min(offset, Math.max(0, bulbCount - 1)) };
+        }
+        int[] slots = new int[heads];
+        for (int h = 0; h < heads; h++) {
+            slots[h] = Math.min(h * 3 + offset, bulbCount - 1);
+        }
+        return slots;
+    }
+
     public void setActive(EnumTrafficLightBulbTypes bulbType, boolean active, boolean flash) {
+        if (isExternallyControlledByRtc400()) {
+            return;
+        }
+        setActiveInternal(bulbType, active, flash);
+    }
+
+    /** RTC-400 bulb drive; bypasses the external-control lock used to block control-box overrides. */
+    public void setActiveFromRtc400(EnumTrafficLightBulbTypes bulbType, boolean active, boolean flash) {
+        setActiveInternal(bulbType, active, flash);
+    }
+
+    private void setActiveInternal(EnumTrafficLightBulbTypes bulbType, boolean active, boolean flash) {
         // The secondary yellow turn bulbs are reserved for FYA flashing.
         if (active && !flash && (bulbType == EnumTrafficLightBulbTypes.YellowArrowLeft2
                 || bulbType == EnumTrafficLightBulbTypes.YellowArrowRight2
@@ -281,6 +423,9 @@ public class TrafficLightBlockEntity extends BlockEntity {
     }
 
     public void powerOff() {
+        if (isExternallyControlledByRtc400()) {
+            return;
+        }
         for (int i = 0; i < bulbCount; i++) {
             activeBySlot.put(i, false);
             flashBySlot.put(i, false);
@@ -470,6 +615,10 @@ public class TrafficLightBlockEntity extends BlockEntity {
         tag.putBoolean("pole", hasPole);
         tag.putBoolean("suppressHorizontalBar", suppressHorizontalBar);
         tag.putInt("configuredApproachFacing", configuredApproachFacing != null ? configuredApproachFacing.get2DDataValue() : -1);
+        if (rtc400ControllerPos != null) {
+            tag.putIntArray("rtc400", new int[] {
+                    rtc400ControllerPos.getX(), rtc400ControllerPos.getY(), rtc400ControllerPos.getZ() });
+        }
     }
 
     private void readStateFromTag(CompoundTag tag) {
@@ -512,6 +661,12 @@ public class TrafficLightBlockEntity extends BlockEntity {
         if (tag.contains("configuredApproachFacing")) {
             int facingIndex = tag.getInt("configuredApproachFacing");
             configuredApproachFacing = facingIndex < 0 ? null : Direction.from2DDataValue(facingIndex);
+        }
+        if (tag.contains("rtc400")) {
+            int[] a = tag.getIntArray("rtc400");
+            rtc400ControllerPos = a.length == 3 ? new BlockPos(a[0], a[1], a[2]) : null;
+        } else {
+            rtc400ControllerPos = null;
         }
     }
 

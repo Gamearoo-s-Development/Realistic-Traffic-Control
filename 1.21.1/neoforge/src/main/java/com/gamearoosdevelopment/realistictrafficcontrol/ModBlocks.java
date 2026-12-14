@@ -34,6 +34,7 @@ import com.gamearoosdevelopment.realistictrafficcontrol.blocks.BlockStreetSign;
 import com.gamearoosdevelopment.realistictrafficcontrol.blocks.BlockType3Barrier;
 import com.gamearoosdevelopment.realistictrafficcontrol.blocks.BlockType3BarrierRight;
 import com.gamearoosdevelopment.realistictrafficcontrol.blocks.BlockWigWag;
+import com.gamearoosdevelopment.realistictrafficcontrol.blocks.RTC400Block;
 import com.gamearoosdevelopment.realistictrafficcontrol.blocks.HorizontalPoleBlock;
 import com.gamearoosdevelopment.realistictrafficcontrol.blocks.LightSourceBlock;
 import com.gamearoosdevelopment.realistictrafficcontrol.blocks.BlockConcreteBarrier;
@@ -296,6 +297,10 @@ public final class ModBlocks {
             BLOCKS.register("shunt_island", () -> new BlockShuntIsland(metal()));
     public static final DeferredBlock<BlockShuntBorder> SHUNT_BORDER =
             BLOCKS.register("shunt_border", () -> new BlockShuntBorder(metal()));
+
+    public static final DeferredBlock<RTC400Block> RTC_400 =
+            BLOCKS.register("rtc_400", () -> new RTC400Block(
+                    BlockBehaviour.Properties.of().strength(2f).sound(SoundType.METAL).noOcclusion()));
 
     public static final DeferredBlock<BlockTrafficRail> TRAFFIC_RAIL =
             BLOCKS.register("traffic_rail", () -> new BlockTrafficRail(metal()));

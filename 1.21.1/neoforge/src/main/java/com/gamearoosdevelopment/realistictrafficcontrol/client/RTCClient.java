@@ -57,12 +57,12 @@ public final class RTCClient {
         event.register(ModMenus.STREET_SIGN.get(), StreetSignScreen::new);
         event.register(ModMenus.TYPE_3_BARRIER.get(), Type3BarrierScreen::new);
         event.register(ModMenus.DISPLAY.get(), DisplayScreen::new);
+        // RTC-400 has no GUI — frames are paired with the Crossing Relay Tuner.
     }
 
     @SubscribeEvent
     public static void onClientSetup(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
-            ModRealisticTrafficControl.signRepo.initClientTextures();
             ItemProperties.register(
                     ModItems.TRAFFIC_LIGHT_CARD.get(),
                     ResourceLocation.fromNamespaceAndPath(ModRealisticTrafficControl.MODID, "card_tier"),
@@ -75,19 +75,26 @@ public final class RTCClient {
                     ModItems.CONCRETE_BARRIER.get(),
                     ResourceLocation.fromNamespaceAndPath(ModRealisticTrafficControl.MODID, "dye"),
                     (stack, level, entity, seed) -> ConcreteBarrierBlockItem.getDye(stack) / 15.0F);
+            // Sign packs after item props — sanitized paths, no stack-trace spam.
+            try {
+                ModRealisticTrafficControl.signRepo.initClientTextures();
+            } catch (Throwable t) {
+                ModRealisticTrafficControl.LOGGER.error("External sign pack load failed", t);
+            }
+            // Create Ponder intentionally disabled — registration/reload spiked load on large packs.
         });
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onLoadComplete(FMLLoadCompleteEvent event) {
-        if (ModRealisticTrafficControl.CREATE_INSTALLED) {
-            event.enqueueWork(com.gamearoosdevelopment.realistictrafficcontrol.compat.ponder.RTCPonderClient::reload);
-        }
+        // Ponder disabled (see onClientSetup).
     }
 
     @SubscribeEvent
     public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(ModBlockEntities.TRAFFIC_LIGHT.get(), TrafficLightBlockEntityRenderer::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.RTC_400.get(),
+                com.gamearoosdevelopment.realistictrafficcontrol.client.render.RTC400BlockEntityRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.CROSSING_GATE_GATE.get(),
                 CrossingGateGateBlockEntityRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.CROSSING_LAMPS.get(),

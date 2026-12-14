@@ -173,6 +173,11 @@ public final class ModItems {
                     () -> new com.gamearoosdevelopment.realistictrafficcontrol.item.ShuntTrackTargetingItem(
                             ModBlocks.SHUNT_BORDER.get(), new Item.Properties()));
 
+    public static final DeferredItem<BlockItem> RTC_400 =
+            ITEMS.register("rtc_400",
+                    () -> new com.gamearoosdevelopment.realistictrafficcontrol.item.RTC400BlockItem(
+                            ModBlocks.RTC_400.get(), new Item.Properties()));
+
     // --- control box + pedestrian button ---
     public static final DeferredItem<BlockItem> TRAFFIC_LIGHT_CONTROL_BOX = simpleBlockItem("traffic_light_control_box", ModBlocks.TRAFFIC_LIGHT_CONTROL_BOX);
     public static final DeferredItem<BlockItem> PEDESTRIAN_BUTTON = simpleBlockItem("pedestrian_button", ModBlocks.PEDESTRIAN_BUTTON);

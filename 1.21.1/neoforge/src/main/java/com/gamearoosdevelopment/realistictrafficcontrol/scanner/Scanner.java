@@ -86,7 +86,9 @@ public class Scanner {
                         scanSession.setFoundTrain(true);
                         scanSession.setTrainMovingTowardsDestination(true);
                     }
-                    if (ModRealisticTrafficControl.CREATE_INSTALLED) {
+                    if (ModRealisticTrafficControl.CREATE_INSTALLED
+                            && com.gamearoosdevelopment.realistictrafficcontrol.compat.create.CreateIntegrationGate
+                                    .tryConsumeExpensiveOp(world)) {
                         CreateCompat.TrainScanResult createResult =
                                 CreateCompat.scanForTrain(request, maxDistance(request), world);
                         if (createResult.trainFound()) {

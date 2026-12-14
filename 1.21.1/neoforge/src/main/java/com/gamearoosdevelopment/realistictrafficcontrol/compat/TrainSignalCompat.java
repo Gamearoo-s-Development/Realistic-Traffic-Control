@@ -1,6 +1,8 @@
 package com.gamearoosdevelopment.realistictrafficcontrol.compat;
 
+import java.lang.reflect.Method;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -22,6 +24,10 @@ public final class TrainSignalCompat {
     /** Match CreateCompat island stop/clear — not a wide bubble past the crossing. */
     private static final double CREATE_ISLAND_RADIUS = CreateCompat.ISLAND_STOP_DISTANCE;
     private static final double CREATE_APPROACH_RADIUS = 16.0;
+
+    private static volatile Class<?> cachedCreateSignalBe;
+    private static final ConcurrentHashMap<String, Method> METHOD_CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Boolean> MISSING_METHOD = new ConcurrentHashMap<>();
 
     private TrainSignalCompat() {
     }
@@ -133,12 +139,17 @@ public final class TrainSignalCompat {
                 return true;
             }
         }
-        try {
-            Class<?> createSignal = Class.forName(CREATE_SIGNAL_BE, false, TrainSignalCompat.class.getClassLoader());
-            if (createSignal.isInstance(be)) {
-                return createStateOccupied(invoke(be, "getState"), approach);
+        Class<?> createSignal = cachedCreateSignalBe;
+        if (createSignal == null) {
+            try {
+                createSignal = Class.forName(CREATE_SIGNAL_BE, false, TrainSignalCompat.class.getClassLoader());
+                cachedCreateSignalBe = createSignal;
+            } catch (ClassNotFoundException | LinkageError ignored) {
+                return false;
             }
-        } catch (ClassNotFoundException | LinkageError ignored) {
+        }
+        if (createSignal.isInstance(be)) {
+            return createStateOccupied(invoke(be, "getState"), approach);
         }
         return false;
     }
@@ -173,14 +184,31 @@ public final class TrainSignalCompat {
         if (target == null) {
             return null;
         }
+        Class<?> clazz = target.getClass();
+        String key = clazz.getName() + "#" + method + "#" + args.length;
+        Method cached = METHOD_CACHE.get(key);
+        if (cached != null) {
+            try {
+                return cached.invoke(target, args);
+            } catch (ReflectiveOperationException ignored) {
+                return null;
+            }
+        }
+        if (MISSING_METHOD.containsKey(key)) {
+            return null;
+        }
         try {
-            for (var candidate : target.getClass().getMethods()) {
+            for (Method candidate : clazz.getMethods()) {
                 if (!candidate.getName().equals(method) || candidate.getParameterCount() != args.length) {
                     continue;
                 }
+                candidate.setAccessible(true);
+                METHOD_CACHE.put(key, candidate);
                 return candidate.invoke(target, args);
             }
+            MISSING_METHOD.put(key, Boolean.TRUE);
         } catch (ReflectiveOperationException ignored) {
+            MISSING_METHOD.put(key, Boolean.TRUE);
         }
         return null;
     }

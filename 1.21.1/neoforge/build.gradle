@@ -80,6 +80,13 @@ dependencies {
     compileOnly files(layout.buildDirectory.file('extracted/ponder-api.jar'))
     compileOnly 'cc.tweaked:cc-tweaked-1.21.1-common-api:1.119.0'
     compileOnly 'mezz.jei:jei-1.21.1-neoforge-api:19.27.0.344'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test', Test).configure {
+    useJUnitPlatform()
 }
 
 tasks.register('extractPonderApi') {
