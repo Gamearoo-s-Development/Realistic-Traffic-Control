@@ -23,6 +23,9 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  */
 public class RotatedBlock extends Block {
     private final VoxelShape shape;
+    /** Per-rotation collision cache — shape math must not re-run during load/tag rebuild. */
+    private final VoxelShape[] collisionByRotation = new VoxelShape[16];
+    private final VoxelShape[] outlineByRotation = new VoxelShape[16];
 
     public RotatedBlock(Properties properties, VoxelShape shape) {
         super(properties);
@@ -56,13 +59,25 @@ public class RotatedBlock extends Block {
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return RTCShapes.rotateY(shape, state.getValue(RTCProperties.ROTATION));
+        int rot = state.getValue(RTCProperties.ROTATION) & 15;
+        VoxelShape cached = outlineByRotation[rot];
+        if (cached == null) {
+            cached = RTCShapes.rotateY(shape, rot);
+            outlineByRotation[rot] = cached;
+        }
+        return cached;
     }
 
     @Override
     protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos,
             CollisionContext context) {
-        return RTCShapes.clipToBlock(getShape(state, level, pos, context));
+        int rot = state.getValue(RTCProperties.ROTATION) & 15;
+        VoxelShape cached = collisionByRotation[rot];
+        if (cached == null) {
+            cached = RTCShapes.clipToBlock(RTCShapes.rotateY(shape, rot));
+            collisionByRotation[rot] = cached;
+        }
+        return cached;
     }
 
     @Override

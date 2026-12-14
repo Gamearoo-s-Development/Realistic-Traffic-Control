@@ -1,6 +1,7 @@
 package com.gamearoosdevelopment.realistictrafficcontrol.util;
 
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
@@ -95,16 +96,17 @@ public final class RTCShapes {
                                 originDx, originDz));
             }
         });
-        VoxelShape rotated = result[0].optimize();
+        VoxelShape rotated = result[0];
         return rotated.isEmpty() ? shape : rotated;
     }
 
+    /**
+     * Slicing (2px strips + repeated {@link Shapes#or}) was intended for thin diagonal bars, but
+     * {@code getBlockSupportShape} calls this for every rotated blockstate during world/data load
+     * and the union/optimize work froze the client for minutes. Use a single rotated AABB instead.
+     */
     private static boolean needsSlices(int rotation, boolean poleMounted, int mountCardinal) {
-        if (poleMounted) {
-            int extra = RTCRotation.wrapDelta((rotation & 15) - (mountCardinal & 15));
-            return extra != 0 || (mountCardinal & 3) != 0;
-        }
-        return (rotation & 3) != 0;
+        return false;
     }
 
     private interface SliceConsumer {
@@ -185,24 +187,18 @@ public final class RTCShapes {
         return clipped.isEmpty() ? CELL_CORE : clipped;
     }
 
-    /** Keeps a non-empty in-block hitbox; out-of-cell model overhang is visual-only. */
+    /**
+     * Keeps a non-empty in-block hitbox; out-of-cell model overhang is visual-only.
+     * <p>
+     * MUST use {@link Shapes#join} — the old forAllBoxes + repeated {@link Shapes#or} path
+     * exploded into BitSetDiscreteVoxelShape joins during {@code getBlockSupportShape} on
+     * every rotated blockstate and froze client/world load for minutes.
+     */
     public static VoxelShape clipToBlock(VoxelShape shape) {
         if (shape.isEmpty()) {
             return shape;
         }
-        VoxelShape[] result = { Shapes.empty() };
-        shape.forAllBoxes((minX, minY, minZ, maxX, maxY, maxZ) -> {
-            double x1 = Math.max(0, minX);
-            double y1 = Math.max(0, minY);
-            double z1 = Math.max(0, minZ);
-            double x2 = Math.min(1, maxX);
-            double y2 = Math.min(1, maxY);
-            double z2 = Math.min(1, maxZ);
-            if (x1 < x2 && y1 < y2 && z1 < z2) {
-                result[0] = Shapes.or(result[0], Shapes.box(x1, y1, z1, x2, y2, z2));
-            }
-        });
-        return result[0];
+        return Shapes.join(shape, Shapes.block(), BooleanOp.AND);
     }
 
     private static int identity(VoxelShape shape) {

@@ -459,6 +459,13 @@ public class RelayBlockEntity extends SyncableBlockEntity implements IScannerSub
             if (TrainSignalCompat.isOccupied(level, island.getFirst(), island.getSecond())) {
                 return true;
             }
+            // Carriage presence stays in CreateCompat — do not reintroduce heavy scans into
+            // TrainSignalCompat (that path ran on every Scanner ghost check in 5.0 and froze loads).
+            if (ModRealisticTrafficControl.CREATE_INSTALLED
+                    && CreateCompat.hasCarriageNear(level, island.getFirst(),
+                            CreateCompat.ISLAND_STOP_DISTANCE)) {
+                return true;
+            }
         }
         return false;
     }
@@ -512,23 +519,12 @@ public class RelayBlockEntity extends SyncableBlockEntity implements IScannerSub
     }
 
     private boolean anyMovingApproach() {
-        List<BlockPos> islands = islandOrigins();
-        for (Tuple<BlockPos, Direction> border : shuntBorderOriginsAndFacing) {
-            if (TrainSignalCompat.isApproachMoving(level, border.getFirst(), border.getSecond(), islands)) {
-                return true;
-            }
-        }
-        return false;
+        CreateCompat.ApproachStatus status = sampleApproachStatus();
+        return status.occupied() && status.moving();
     }
 
     private boolean anyApproachOccupied() {
-        List<BlockPos> islands = islandOrigins();
-        for (Tuple<BlockPos, Direction> border : shuntBorderOriginsAndFacing) {
-            if (TrainSignalCompat.isApproach(level, border.getFirst(), border.getSecond(), islands)) {
-                return true;
-            }
-        }
-        return false;
+        return sampleApproachStatus().occupied();
     }
 
     public void onPlaced(Level level) {

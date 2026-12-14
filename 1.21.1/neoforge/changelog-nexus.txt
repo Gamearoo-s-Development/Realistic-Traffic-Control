@@ -1,0 +1,4 @@
+Realistic Traffic Control 5.0.1 — NeoForge 1.21.1
+- Fixed slow game startup
+- Fixed slow world loading
+- Fixed Not Responding during load

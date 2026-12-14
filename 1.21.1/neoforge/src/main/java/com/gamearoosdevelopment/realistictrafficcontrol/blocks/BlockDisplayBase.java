@@ -64,16 +64,21 @@ public abstract class BlockDisplayBase extends Block implements EntityBlock {
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
+    private static final java.util.concurrent.ConcurrentHashMap<BlockState, VoxelShape> SHAPE_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.ConcurrentHashMap<BlockState, VoxelShape> COLLISION_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return displayShape(state, .5, .22, 1);
+        return SHAPE_CACHE.computeIfAbsent(state, s -> displayShape(s, .5, .22, 1));
     }
 
     @Override
     protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos,
             CollisionContext context) {
-        return com.gamearoosdevelopment.realistictrafficcontrol.util.RTCShapes.clipToBlock(
-                getShape(state, level, pos, context));
+        return COLLISION_CACHE.computeIfAbsent(state, s ->
+                com.gamearoosdevelopment.realistictrafficcontrol.util.RTCShapes.clipToBlock(getShape(s, level, pos, context)));
     }
 
     /**

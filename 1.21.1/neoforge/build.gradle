@@ -74,9 +74,15 @@ if (openComputersApiJars.isEmpty()) {
 
 dependencies {
     // Optional integration mods shipped in deps/ (CC:Tweaked, Immersive Railroading, TrackAPI, UMC).
+    // Create is optional (same as the published 4.2.1 jar). Do NOT put it on the runClient
+    // classpath by default — forcing Create here made the sandbox hang for minutes while the
+    // standalone jar without Create loaded fine. Use: ./gradlew runClient -PwithCreate
     compileOnly fileTree(dir: 'deps', include: '*.jar', exclude: 'create-*.jar')
     additionalRuntimeClasspath fileTree(dir: 'deps', include: '*.jar', exclude: 'create-*.jar')
-    implementation files('deps/create-1.21.1-6.0.10.jar')
+    compileOnly files('deps/create-1.21.1-6.0.10.jar')
+    if (findProperty('withCreate') != null) {
+        implementation files('deps/create-1.21.1-6.0.10.jar')
+    }
     compileOnly files(layout.buildDirectory.file('extracted/ponder-api.jar'))
     compileOnly 'cc.tweaked:cc-tweaked-1.21.1-common-api:1.119.0'
     compileOnly 'mezz.jei:jei-1.21.1-neoforge-api:19.27.0.344'

@@ -185,21 +185,29 @@ public class BlockBaseTrafficLight extends Block implements EntityBlock, ITraffi
         return java.util.List.of(new ItemStack(getFrameItem()));
     }
 
+    private final java.util.concurrent.ConcurrentHashMap<BlockState, VoxelShape> shapeCache =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentHashMap<BlockState, VoxelShape> collisionCache =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        int rotation = state.getValue(RTCProperties.ROTATION);
-        String path = BuiltInRegistries.BLOCK.getKey(this).getPath();
-        VoxelShape base = path.contains("hoz")
-                ? box(-2, 3, -6, 19, 13, 0)
-                : box(3, -6, -6, 13, 16, 0);
-        return RTCShapes.rotateYPoleMounted(base, rotation,
-                com.gamearoosdevelopment.realistictrafficcontrol.util.PoleAssembly.mountCardinal(state));
+        return shapeCache.computeIfAbsent(state, s -> {
+            int rotation = s.getValue(RTCProperties.ROTATION);
+            String path = BuiltInRegistries.BLOCK.getKey(this).getPath();
+            VoxelShape base = path.contains("hoz")
+                    ? box(-2, 3, -6, 19, 13, 0)
+                    : box(3, -6, -6, 13, 16, 0);
+            return RTCShapes.rotateYPoleMounted(base, rotation,
+                    com.gamearoosdevelopment.realistictrafficcontrol.util.PoleAssembly.mountCardinal(s));
+        });
     }
 
     @Override
     protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos,
             CollisionContext context) {
-        return RTCShapes.clipToBlock(getShape(state, level, pos, context));
+        return collisionCache.computeIfAbsent(state,
+                s -> RTCShapes.clipToBlock(getShape(s, level, pos, context)));
     }
 
     public ItemStack buildFrameStack(TrafficLightBlockEntity be) {
