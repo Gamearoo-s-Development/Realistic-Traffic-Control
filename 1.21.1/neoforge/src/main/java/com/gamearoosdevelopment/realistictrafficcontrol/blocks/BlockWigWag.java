@@ -55,7 +55,8 @@ public class BlockWigWag extends Block implements EntityBlock {
 
     @Override
     public RenderShape getRenderShape(BlockState state) {
-        return RenderShape.MODEL;
+        // Housing/arm are BER-rotated; the JSON model does not spin with rotation=.
+        return RenderShape.ENTITYBLOCK_ANIMATED;
     }
 
     @Override

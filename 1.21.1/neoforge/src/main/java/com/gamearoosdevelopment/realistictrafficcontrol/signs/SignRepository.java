@@ -126,6 +126,8 @@ public class SignRepository {
 
     private void processSignsArray(JsonArray signs, UUID packID, Consumer<String> splashUpdate, IntConsumer stepsUpdate) {
         stepsUpdate.accept(signs.size());
+        int failed = 0;
+        String firstError = null;
         for (JsonElement signElement : signs) {
             if (!signElement.isJsonObject()) {
                 continue;
@@ -138,20 +140,48 @@ public class SignRepository {
                 signsByID.put(sign.getID(), sign);
                 allSigns.add(sign);
             } catch (Exception ex) {
-                ModRealisticTrafficControl.LOGGER.error("A sign failed to load.", ex);
+                failed++;
+                if (firstError == null) {
+                    firstError = ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
+                }
             }
         }
+        // Never dump hundreds of full stacks on the render thread — that freezes client setup.
+        if (failed > 0) {
+            ModRealisticTrafficControl.LOGGER.warn(
+                    "Skipped {} invalid sign(s) in pack {} ({})", failed, packID, firstError);
+        }
+    }
+
+    /** Minecraft ResourceLocation paths only allow [a-z0-9/._-]. */
+    static String sanitizePathSegment(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return "unknown";
+        }
+        StringBuilder sb = new StringBuilder(raw.length());
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '/' || c == '.' || c == '_' || c == '-') {
+                sb.append(c);
+            } else if (c >= 'A' && c <= 'Z') {
+                sb.append(Character.toLowerCase(c));
+            } else {
+                sb.append('_');
+            }
+        }
+        return sb.toString();
     }
 
     private Sign getSignFromObject(JsonObject signObject, UUID packID, Consumer<String> splashUpdate) throws Exception {
         UUID id = UUID.fromString(signObject.get("id").getAsString());
         String name = signObject.get("name").getAsString();
         splashUpdate.accept("Reading " + name);
-        String type = signObject.get("type").getAsString();
-        String frontTextureName = signObject.get("front").getAsString();
+        String type = sanitizePathSegment(signObject.get("type").getAsString());
+        String frontTextureName = sanitizePathSegment(signObject.get("front").getAsString());
         ResourceLocation frontRL = ResourceLocation.fromNamespaceAndPath("realistictrafficcontrol",
                 "textures/block/signs/" + packID + "/" + type + "/" + frontTextureName);
-        String backTextureName = signObject.has("back") ? signObject.get("back").getAsString() : "back.png";
+        String backTextureName = sanitizePathSegment(
+                signObject.has("back") ? signObject.get("back").getAsString() : "back.png");
         ResourceLocation backRL = ResourceLocation.fromNamespaceAndPath("realistictrafficcontrol",
                 "textures/block/signs/" + packID + "/" + type + "/" + backTextureName);
         int variant = signObject.has("variant") ? Integer.parseInt(signObject.get("variant").getAsString()) : -1;

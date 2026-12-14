@@ -164,8 +164,19 @@ public final class ModItems {
     public static final DeferredItem<BlockItem> TRAFFIC_SENSOR_STRAIGHT = simpleBlockItem("traffic_sensor_straight", ModBlocks.TRAFFIC_SENSOR_STRAIGHT);
     public static final DeferredItem<BlockItem> TRAFFIC_SENSOR_RIGHT = simpleBlockItem("traffic_sensor_right", ModBlocks.TRAFFIC_SENSOR_RIGHT);
 
-    public static final DeferredItem<BlockItem> SHUNT_ISLAND = simpleBlockItem("shunt_island", ModBlocks.SHUNT_ISLAND);
-    public static final DeferredItem<BlockItem> SHUNT_BORDER = simpleBlockItem("shunt_border", ModBlocks.SHUNT_BORDER);
+    public static final DeferredItem<BlockItem> SHUNT_ISLAND =
+            ITEMS.register("shunt_island",
+                    () -> new com.gamearoosdevelopment.realistictrafficcontrol.item.ShuntTrackTargetingItem(
+                            ModBlocks.SHUNT_ISLAND.get(), new Item.Properties()));
+    public static final DeferredItem<BlockItem> SHUNT_BORDER =
+            ITEMS.register("shunt_border",
+                    () -> new com.gamearoosdevelopment.realistictrafficcontrol.item.ShuntTrackTargetingItem(
+                            ModBlocks.SHUNT_BORDER.get(), new Item.Properties()));
+
+    public static final DeferredItem<BlockItem> RTC_400 =
+            ITEMS.register("rtc_400",
+                    () -> new com.gamearoosdevelopment.realistictrafficcontrol.item.RTC400BlockItem(
+                            ModBlocks.RTC_400.get(), new Item.Properties()));
 
     // --- control box + pedestrian button ---
     public static final DeferredItem<BlockItem> TRAFFIC_LIGHT_CONTROL_BOX = simpleBlockItem("traffic_light_control_box", ModBlocks.TRAFFIC_LIGHT_CONTROL_BOX);

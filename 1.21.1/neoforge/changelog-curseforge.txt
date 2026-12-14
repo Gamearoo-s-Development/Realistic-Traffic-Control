@@ -1,0 +1,64 @@
+Realistic Traffic Control 5.0.0 — NeoForge 1.21.1
+
+Official NeoForge 1.21.1 release. Big Create railway updates below.
+
+
+NEW: RTC-400 Signal Mimic Controller
+------------------------------------
+Mounts next to a Create train signal and drives one RTC traffic-light frame as a nixie-style mimic of that signal’s RED / YELLOW / GREEN.
+
+How it works:
+1. Place a normal Create train signal
+2. Right-click a side of that signal with the RTC-400 (panel out, brackets toward the Create signal)
+3. Use the Crossing Relay Tuner: click the RTC-400, then click your RTC traffic-light frame to pair (click the same frame again to unpair)
+4. No GUI and no redstone wiring — the controller reads that Create signal’s displayed aspect (same source as Create nixie tubes) and lights the matching bulb(s) on the paired frame
+
+Aspects:
+- Red — Create red (occupied / forced red / unsafe)
+- Yellow — Create yellow (chain / cross-signal caution)
+- Green — Create green (clear)
+
+Cabinet LEDs show operational status and whether a frame is paired.
+
+
+Create crossing shunts (rewritten)
+----------------------------------
+Border and island shunts were rebuilt for Create trains. They act like a track circuit for the crossing relay.
+
+How they work now:
+- Border shunt — arms the crossing on approach (Create carriage on the approach corridor / Create signal occupancy)
+- Island shunt — holds the crossing while the train is on the island; releases after the train clears past the reverse island (~2 blocks), not just the border
+- Approach speed: crawl starts ~36 blocks out, full stop only ~2 blocks before the island
+- Speed restores after the gates close
+- A train leaving the opposite border no longer false-re-arms the crossing
+- Station dwell no longer keeps the crossing locked as if a train were still approaching
+
+Updating old worlds — replace / re-pair shunts:
+
+Old border and island shunts keep a stale track origin and will not detect Create trains correctly until you refresh them. Do this at each crossing:
+
+1. Note which shunts are borders vs island and which way they face
+2. Break the old border / island shunt blocks (they drop as items)
+3. Place them again Create-style:
+   - Right-click the Create track first with the shunt item (binds that track + approach direction from where you look)
+   - Then place the shunt next to the track (within range)
+4. Pair each shunt to the crossing relay with the Crossing Relay Tuner:
+   - Click the relay box, then click the border shunt (repeat for the other border if you have two)
+   - Click the relay box, then click the island shunt
+5. You should see “Paired Border/Island Shunt to Relay Box”. If you get “WARNING - no track found nearby”, the shunt isn’t bound to track — break it and place again starting with the track click
+
+Until every shunt at a crossing is re-placed and re-paired this way, gates / bells may stay silent or stuck.
+
+
+Also fixed
+----------
+- Crossing bells capped at 20 blocks (no map-wide ringing)
+- Railroad crossing blocks place and screwdriver-rotate on their own, separate from the pole stack
+
+
+Known issues
+------------
+- Immersive Railroading is not 100% working on this NeoForge 1.21.1 build — expect incomplete or broken IR crossing / train detection until that side is finished. Create crossings and the RTC-400 path are the focus of this update.
+- Some worlds / servers may have a slower startup the first time (or after updating) while everything loads — give it a minute before assuming it’s stuck.
+
+Requires Minecraft 1.21.1, NeoForge, and Create 6.0.10 for the railway features.

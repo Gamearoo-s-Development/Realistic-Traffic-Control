@@ -39,6 +39,9 @@ public final class CrossingLampClientModels {
         event.register(ModelResourceLocation.standalone(modelLocation("crossing_gate_lamps_empty_flash1")));
         event.register(ModelResourceLocation.standalone(modelLocation("crossing_gate_lamps_empty_flash2")));
         event.register(ModelResourceLocation.standalone(modelLocation("overhead_lamps")));
+        event.register(ModelResourceLocation.standalone(modelLocation("crossing_gate_gate")));
+        event.register(ModelResourceLocation.standalone(modelLocation("wig_wag")));
+        event.register(ModelResourceLocation.standalone(modelLocation("vertical_wig_wag")));
     }
 
     /** Map 1.12-style {@code rotation=X,state=Y} variant keys onto standalone baked lamp models. */

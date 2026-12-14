@@ -57,12 +57,12 @@ public final class RTCClient {
         event.register(ModMenus.STREET_SIGN.get(), StreetSignScreen::new);
         event.register(ModMenus.TYPE_3_BARRIER.get(), Type3BarrierScreen::new);
         event.register(ModMenus.DISPLAY.get(), DisplayScreen::new);
+        // RTC-400 has no GUI — frames are paired with the Crossing Relay Tuner.
     }
 
     @SubscribeEvent
     public static void onClientSetup(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
-            ModRealisticTrafficControl.signRepo.initClientTextures();
             ItemProperties.register(
                     ModItems.TRAFFIC_LIGHT_CARD.get(),
                     ResourceLocation.fromNamespaceAndPath(ModRealisticTrafficControl.MODID, "card_tier"),
@@ -75,19 +75,26 @@ public final class RTCClient {
                     ModItems.CONCRETE_BARRIER.get(),
                     ResourceLocation.fromNamespaceAndPath(ModRealisticTrafficControl.MODID, "dye"),
                     (stack, level, entity, seed) -> ConcreteBarrierBlockItem.getDye(stack) / 15.0F);
+            // Sign packs after item props — sanitized paths, no stack-trace spam.
+            try {
+                ModRealisticTrafficControl.signRepo.initClientTextures();
+            } catch (Throwable t) {
+                ModRealisticTrafficControl.LOGGER.error("External sign pack load failed", t);
+            }
+            // Create Ponder intentionally disabled — registration/reload spiked load on large packs.
         });
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onLoadComplete(FMLLoadCompleteEvent event) {
-        if (ModRealisticTrafficControl.CREATE_INSTALLED) {
-            event.enqueueWork(com.gamearoosdevelopment.realistictrafficcontrol.compat.ponder.RTCPonderClient::reload);
-        }
+        // Ponder disabled (see onClientSetup).
     }
 
     @SubscribeEvent
     public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(ModBlockEntities.TRAFFIC_LIGHT.get(), TrafficLightBlockEntityRenderer::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.RTC_400.get(),
+                com.gamearoosdevelopment.realistictrafficcontrol.client.render.RTC400BlockEntityRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.CROSSING_GATE_GATE.get(),
                 CrossingGateGateBlockEntityRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.CROSSING_LAMPS.get(),
@@ -126,7 +133,31 @@ public final class RTCClient {
             toWrap.add(loc);
         }
         for (ModelResourceLocation loc : toWrap) {
-            models.put(loc, new RotatedBlockModelWrapper(models.get(loc), isPoleMountedModel(loc)));
+            models.put(loc, new RotatedBlockModelWrapper(models.get(loc), isPoleMountedModel(loc),
+                    parseRotationVariant(loc.getVariant())));
+        }
+    }
+
+    private static int parseRotationVariant(String variant) {
+        if (variant == null) {
+            return 0;
+        }
+        int idx = variant.indexOf("rotation=");
+        if (idx < 0) {
+            return 0;
+        }
+        int start = idx + "rotation=".length();
+        int end = start;
+        while (end < variant.length() && Character.isDigit(variant.charAt(end))) {
+            end++;
+        }
+        if (end == start) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(variant.substring(start, end)) & 15;
+        } catch (NumberFormatException ex) {
+            return 0;
         }
     }
 
@@ -142,6 +173,9 @@ public final class RTCClient {
             return false;
         }
         String path = loc.id().getPath();
+        if (path.startsWith("block/")) {
+            path = path.substring("block/".length());
+        }
         // BER-only blocks: wrapping an empty model is wasted work and can fight the TESR.
         if (path.startsWith("street_light") || path.equals("street_sign") || path.equals("light_source")) {
             return false;
@@ -149,15 +183,17 @@ public final class RTCClient {
         if (variant.contains("rotation=")) {
             return true;
         }
-        // Multipart blockstate model locations use the block registry path, not "block/<model>".
+        // Multipart / railroad housings: wrap even when the variant string omits rotation=.
         return path.startsWith("traffic_light")
-                || path.startsWith("crossing_gate") || path.startsWith("wig_wag")
+                || path.startsWith("crossing_gate") || path.startsWith("wig_wag") || path.equals("vertical_wig_wag")
                 || path.equals("ped_crossing_lamps") || path.equals("crossing_gate_lamps")
                 || path.equals("overhead_lamps") || path.equals("horizontal_pole")
                 || path.equals("overhead") || path.equals("overhead_pole")
                 || path.equals("overhead_crossbuck") || path.equals("tag")
                 || path.equals("sign") || path.equals("digital_sign")
-                || path.endsWith("_pole") || path.equals("pole");
+                || path.endsWith("_pole") || path.equals("pole")
+                || path.contains("bell") || path.contains("safetran") || path.equals("wayside_horn")
+                || path.equals("quiet_zone_signal") || path.equals("gate_guard");
     }
 
     /** Frames and signs orbit the pole; hoz bars spin in-cell like a Create shaft. */

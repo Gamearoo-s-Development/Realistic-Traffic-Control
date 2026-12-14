@@ -32,6 +32,8 @@ public final class RTCNetworking {
                 RTCNetworking::handleFrameGui);
         registrar.playToServer(SyncableTileEntityPayload.TYPE, SyncableTileEntityPayload.STREAM_CODEC,
                 RTCNetworking::handleSyncable);
+        registrar.playToServer(RTC400LinkPayload.TYPE, RTC400LinkPayload.STREAM_CODEC,
+                RTC400LinkPayload::handle);
         registrar.playToServer(UpdateSignPayload.TYPE, UpdateSignPayload.STREAM_CODEC, UpdateSignPayload::handle);
         registrar.playToClient(SignPackCheckPayload.TYPE, SignPackCheckPayload.STREAM_CODEC,
                 SignPackCheckPayload::handle);
@@ -62,7 +64,12 @@ public final class RTCNetworking {
             if (player.level().isLoaded(payload.pos())) {
                 BlockEntity be = player.level().getBlockEntity(payload.pos());
                 if (be instanceof SyncableBlockEntity syncable) {
-                    syncable.handleClientToServerUpdateTag(payload.data(), player.level().registryAccess());
+                    // Always trust the server player id for link mode (ignore spoofed client UUID).
+                    var data = payload.data().copy();
+                    if (data.contains("beginLink")) {
+                        data.putString("player", player.getStringUUID());
+                    }
+                    syncable.handleClientToServerUpdateTag(data, player.level().registryAccess());
                 }
             }
         });

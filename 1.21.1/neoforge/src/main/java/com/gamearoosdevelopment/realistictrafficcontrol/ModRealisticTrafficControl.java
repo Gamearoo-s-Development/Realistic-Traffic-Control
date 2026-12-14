@@ -10,8 +10,6 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
-import net.neoforged.fml.loading.FMLEnvironment;
-import net.neoforged.api.distmarker.Dist;
 import org.slf4j.Logger;
 
 /**
@@ -65,9 +63,8 @@ public class ModRealisticTrafficControl {
         LOGGER.info("Realistic Traffic Control loading (IR={}, TrackAPI={}, Create={}, PowerGrid={}, CC={}, OC={})",
                 IR_INSTALLED, TRACK_API_INSTALLED, CREATE_INSTALLED, POWERGRID_INSTALLED, CC_INSTALLED, OC_INSTALLED);
 
-        if (CREATE_INSTALLED && FMLEnvironment.dist == Dist.CLIENT) {
-            com.gamearoosdevelopment.realistictrafficcontrol.compat.ponder.RTCPonderClient.register();
-        }
+        // Ponder registers from FMLClientSetup / LoadComplete — never in the mod constructor
+        // (Create PonderIndex work on the loading thread contributed to long freezes).
     }
 
     private void onCommonSetup(FMLCommonSetupEvent event) {

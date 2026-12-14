@@ -8,6 +8,8 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.gamearoosdevelopment.realistictrafficcontrol.ModBlockEntities;
 import com.gamearoosdevelopment.realistictrafficcontrol.ModItems;
 import com.gamearoosdevelopment.realistictrafficcontrol.RTCDataComponents;
+import com.gamearoosdevelopment.realistictrafficcontrol.item.CrossingRelayTunerItem;
+import com.gamearoosdevelopment.realistictrafficcontrol.signals.RTC400LinkHelper;
 import com.gamearoosdevelopment.realistictrafficcontrol.tileentity.TrafficLightBlockEntity;
 import com.gamearoosdevelopment.realistictrafficcontrol.util.RTCShapes;
 
@@ -15,6 +17,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -120,8 +123,27 @@ public class BlockBaseTrafficLight extends Block implements EntityBlock, ITraffi
     }
 
     @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player,
+            BlockHitResult hitResult) {
+        if (RTC400LinkHelper.tryCompletePendingLink(level, player, pos)) {
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
+        return InteractionResult.PASS;
+    }
+
+    @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
             Player player, InteractionHand hand, BlockHitResult hitResult) {
+        if (RTC400LinkHelper.tryCompletePendingLink(level, player, pos)) {
+            return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        }
+        // Tuner pairing must complete here — do not rely on item useOn after PASS (can be skipped).
+        if (stack.getItem() instanceof CrossingRelayTunerItem) {
+            if (!level.isClientSide) {
+                CrossingRelayTunerItem.tryPairRtc400ToFrame(level, player, stack, pos);
+            }
+            return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        }
         boolean isCover = stack.is(ModItems.COVER_HOOK.get());
         boolean isWireCutter = stack.is(ModItems.WIRE_CUTTER.get());
         if (!isCover && !isWireCutter) {

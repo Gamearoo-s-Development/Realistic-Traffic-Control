@@ -40,6 +40,11 @@ public class CrossingGateGateBlockEntityRenderer implements BlockEntityRenderer<
         poseStack.pushPose();
         poseStack.translate(0.5, 0.5, 0.5);
         poseStack.mulPose(Axis.YP.rotationDegrees(te.getFacingRotation()));
+        poseStack.translate(-0.5, -0.5, -0.5);
+        BakedModel housing = BerModelHelper.standaloneModel(
+                ResourceLocation.fromNamespaceAndPath(ModRealisticTrafficControl.MODID, "block/crossing_gate_gate"));
+        BerModelHelper.renderModel(poseStack, housing, te.getBlockState(), buffer, packedLight, packedOverlay);
+        poseStack.translate(0.5, 0.5, 0.5);
         poseStack.scale(0.0625F, 0.0625F, 0.0625F);
         poseStack.translate(3, 2, 0);
         poseStack.mulPose(Axis.ZP.rotationDegrees(te.getGateRotation()));

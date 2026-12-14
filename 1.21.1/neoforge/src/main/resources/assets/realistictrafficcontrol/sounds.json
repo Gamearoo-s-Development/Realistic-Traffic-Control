@@ -1,13 +1,101 @@
 {
-  "gate": { "category": "blocks", "sounds": ["realistictrafficcontrol:gate"] },
-  "safetran_type_3": { "category": "blocks", "sounds": ["realistictrafficcontrol:safetran_type_3"] },
-  "safetran_mechanical": { "category": "blocks", "sounds": ["realistictrafficcontrol:safetran_mechanical"] },
-  "wch": { "category": "blocks", "sounds": ["realistictrafficcontrol:wch"] },
-  "ped_button": { "category": "blocks", "sounds": ["realistictrafficcontrol:ped_button"] },
-  "wigwag": { "category": "blocks", "sounds": ["realistictrafficcontrol:wigwag"] },
-  "wch_mechanical_bell": { "category": "blocks", "sounds": ["realistictrafficcontrol:wch_mechanical_bell"] },
-  "screwdriver": { "category": "blocks", "sounds": ["realistictrafficcontrol:screwdriver"] },
-  "teardrop_bell": { "category": "blocks", "sounds": ["realistictrafficcontrol:teardrop_bell"] },
-  "safetran_type_1": { "category": "blocks", "sounds": ["realistictrafficcontrol:safetran_type_1"] },
-  "wayside_horn": { "category": "blocks", "sounds": ["realistictrafficcontrol:wayside_horn"] }
+  "gate": {
+    "category": "block",
+    "sounds": [
+      {
+        "name": "realistictrafficcontrol:gate",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "safetran_type_3": {
+    "category": "block",
+    "sounds": [
+      {
+        "name": "realistictrafficcontrol:safetran_type_3",
+        "attenuation_distance": 20
+      }
+    ]
+  },
+  "safetran_mechanical": {
+    "category": "block",
+    "sounds": [
+      {
+        "name": "realistictrafficcontrol:safetran_mechanical",
+        "attenuation_distance": 20
+      }
+    ]
+  },
+  "wch": {
+    "category": "block",
+    "sounds": [
+      {
+        "name": "realistictrafficcontrol:wch",
+        "attenuation_distance": 20
+      }
+    ]
+  },
+  "ped_button": {
+    "category": "block",
+    "sounds": [
+      {
+        "name": "realistictrafficcontrol:ped_button",
+        "attenuation_distance": 12
+      }
+    ]
+  },
+  "wigwag": {
+    "category": "block",
+    "sounds": [
+      {
+        "name": "realistictrafficcontrol:wigwag",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "wch_mechanical_bell": {
+    "category": "block",
+    "sounds": [
+      {
+        "name": "realistictrafficcontrol:wch_mechanical_bell",
+        "attenuation_distance": 20
+      }
+    ]
+  },
+  "screwdriver": {
+    "category": "block",
+    "sounds": [
+      {
+        "name": "realistictrafficcontrol:screwdriver",
+        "attenuation_distance": 8
+      }
+    ]
+  },
+  "teardrop_bell": {
+    "category": "block",
+    "sounds": [
+      {
+        "name": "realistictrafficcontrol:teardrop_bell",
+        "attenuation_distance": 20
+      }
+    ]
+  },
+  "safetran_type_1": {
+    "category": "block",
+    "sounds": [
+      {
+        "name": "realistictrafficcontrol:safetran_type_1",
+        "attenuation_distance": 20
+      }
+    ]
+  },
+  "wayside_horn": {
+    "category": "block",
+    "sounds": [
+      {
+        "name": "realistictrafficcontrol:wayside_horn",
+        "attenuation_distance": 20
+      }
+    ]
+  }
 }

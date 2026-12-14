@@ -20,6 +20,9 @@ import com.gamearoosdevelopment.realistictrafficcontrol.tileentity.VerticalWigWa
 import com.gamearoosdevelopment.realistictrafficcontrol.tileentity.DigitalSignBlockEntity;
 import com.gamearoosdevelopment.realistictrafficcontrol.tileentity.DigitalSignControllerBlockEntity;
 import com.gamearoosdevelopment.realistictrafficcontrol.tileentity.MessageBoardBlockEntity;
+import com.gamearoosdevelopment.realistictrafficcontrol.signals.RTC400LinkHelper;
+import com.gamearoosdevelopment.realistictrafficcontrol.signals.RTCSignalPairingManager;
+import com.gamearoosdevelopment.realistictrafficcontrol.tileentity.RTC400BlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -60,6 +63,10 @@ public class CrossingRelayTunerItem extends Item {
         BlockEntity selected = level.getBlockEntity(pos);
         ItemStack stack = context.getItemInHand();
 
+        if (RTC400LinkHelper.tryCompletePendingLink(level, player, pos)) {
+            return InteractionResult.SUCCESS;
+        }
+
         if (!performPairCheck(player, stack, selected, level)) {
             return InteractionResult.SUCCESS;
         }
@@ -97,7 +104,8 @@ public class CrossingRelayTunerItem extends Item {
         if (pairingPos == null) {
             if (!(te instanceof RelayBlockEntity || te instanceof TrafficLightControlBoxBlockEntity
                     || te instanceof DigitalSignControllerBlockEntity
-                    || te instanceof MessageBoardBlockEntity)) {
+                    || te instanceof MessageBoardBlockEntity
+                    || te instanceof RTC400BlockEntity)) {
                 return false;
             }
 
@@ -116,14 +124,22 @@ public class CrossingRelayTunerItem extends Item {
             } else if (te instanceof DigitalSignControllerBlockEntity) {
                 relayPos = te.getBlockPos();
                 typeOfPairing = "Digital Sign Controller";
+            } else if (te instanceof RTC400BlockEntity) {
+                relayPos = te.getBlockPos();
+                typeOfPairing = "RTC-400";
             } else {
                 relayPos = te.getBlockPos();
                 typeOfPairing = "Message Board";
             }
 
             setPairingPos(stack, relayPos);
-            player.displayClientMessage(Component.literal("Started pairing with " + typeOfPairing + " at "
-                    + relayPos.getX() + ", " + relayPos.getY() + ", " + relayPos.getZ()), false);
+            if ("RTC-400".equals(typeOfPairing)) {
+                player.displayClientMessage(Component.literal("RTC-400 pairing started — click a traffic-light frame"),
+                        false);
+            } else {
+                player.displayClientMessage(Component.literal("Started pairing with " + typeOfPairing + " at "
+                        + relayPos.getX() + ", " + relayPos.getY() + ", " + relayPos.getZ()), false);
+            }
         } else {
             BlockPos firstPos = new BlockPos(pairingPos[0], pairingPos[1], pairingPos[2]);
             BlockEntity first = level.getBlockEntity(firstPos);
@@ -204,7 +220,8 @@ public class CrossingRelayTunerItem extends Item {
                 if (!(teAtPairingPos instanceof RelayBlockEntity
                         || teAtPairingPos instanceof TrafficLightControlBoxBlockEntity
                         || teAtPairingPos instanceof DigitalSignControllerBlockEntity
-                        || teAtPairingPos instanceof MessageBoardBlockEntity)) {
+                        || teAtPairingPos instanceof MessageBoardBlockEntity
+                        || teAtPairingPos instanceof RTC400BlockEntity)) {
                     clearPairingPos(stack);
                     player.displayClientMessage(Component.literal("Could not find pair at "
                             + pairingPos[0] + ", " + pairingPos[1] + ", " + pairingPos[2] + ". Unpaired."), false);
@@ -255,6 +272,10 @@ public class CrossingRelayTunerItem extends Item {
             if (te instanceof ShuntBorderBlockEntity shuntBorder) {
                 BlockState borderBlock = level.getBlockState(te.getBlockPos());
                 Direction borderFacing = borderBlock.getValue(BlockStateProperties.HORIZONTAL_FACING);
+                // Re-resolve track origin at pair time so Create tracks placed after the shunt still work.
+                if (!shuntBorder.setOrigin()) {
+                    player.displayClientMessage(Component.literal("WARNING - no track found nearby"), false);
+                }
                 if (relay.addOrRemoveShuntBorder(shuntBorder.getTrackOrigin(), borderFacing)) {
                     shuntBorder.addPairedRelayBox(relay.getBlockPos());
                     player.displayClientMessage(Component.literal("Paired Border Shunt to Relay Box"), false);
@@ -267,6 +288,9 @@ public class CrossingRelayTunerItem extends Item {
             if (te instanceof ShuntIslandBlockEntity shuntIsland) {
                 BlockState islandBlock = level.getBlockState(te.getBlockPos());
                 Direction islandFacing = islandBlock.getValue(BlockStateProperties.HORIZONTAL_FACING);
+                if (!shuntIsland.setOrigin()) {
+                    player.displayClientMessage(Component.literal("WARNING - no track found nearby"), false);
+                }
                 if (relay.addOrRemoveShuntIsland(shuntIsland.getTrackOrigin(), islandFacing)) {
                     shuntIsland.addPairedRelayBox(relay.getBlockPos());
                     player.displayClientMessage(Component.literal("Paired Island Shunt to Relay Box"), false);
@@ -274,6 +298,13 @@ public class CrossingRelayTunerItem extends Item {
                     shuntIsland.removePairedRelayBox(relay.getBlockPos());
                     player.displayClientMessage(Component.literal("Unpaired Island Shunt from Relay Box"), false);
                 }
+            }
+        }
+
+        if (pairedTE instanceof RTC400BlockEntity controller) {
+            if (te instanceof TrafficLightBlockEntity) {
+                // Handled by tryPairRtc400ToFrame via BlockBaseTrafficLight.useItemOn; keep as fallback.
+                tryPairRtc400ToFrame(level, player, null, te.getBlockPos(), controller);
             }
         }
 
@@ -334,6 +365,61 @@ public class CrossingRelayTunerItem extends Item {
     /** Distinguish vertical vs horizontal wig-wags. */
     private static boolean isVerticalWigWag(BlockEntity te) {
         return te instanceof VerticalWigWagBlockEntity;
+    }
+
+    /**
+     * Complete RTC-400 ↔ traffic-light frame pairing from a frame click (called by the traffic-light
+     * block so the tuner always receives the click).
+     */
+    public static boolean tryPairRtc400ToFrame(Level level, Player player, ItemStack stack, BlockPos framePos) {
+        if (level == null || level.isClientSide || player == null || framePos == null) {
+            return false;
+        }
+        if (!(level.getBlockEntity(framePos) instanceof TrafficLightBlockEntity)) {
+            player.displayClientMessage(Component.literal("Click an RTC traffic-light frame to finish pairing"), false);
+            return false;
+        }
+        RTC400BlockEntity controller = null;
+        if (stack != null) {
+            int[] pairing = getPairingPos(stack);
+            if (pairing != null) {
+                BlockEntity be = level.getBlockEntity(new BlockPos(pairing[0], pairing[1], pairing[2]));
+                if (be instanceof RTC400BlockEntity rtc) {
+                    controller = rtc;
+                } else {
+                    clearPairingPos(stack);
+                    player.displayClientMessage(Component.literal("RTC-400 pairing cancelled — click the RTC-400 first"),
+                            false);
+                    return false;
+                }
+            }
+        }
+        if (controller == null) {
+            player.displayClientMessage(Component.literal("RTC-400 pairing: click the RTC-400 first, then the frame"),
+                    false);
+            return false;
+        }
+        return tryPairRtc400ToFrame(level, player, stack, framePos, controller);
+    }
+
+    private static boolean tryPairRtc400ToFrame(Level level, Player player, ItemStack stack, BlockPos framePos,
+            RTC400BlockEntity controller) {
+        BlockPos existing = controller.getHead1Pos();
+        if (existing != null && existing.equals(framePos)) {
+            controller.unlinkHead(RTCSignalPairingManager.LinkHead.HEAD_1);
+            if (stack != null) {
+                clearPairingPos(stack);
+            }
+            player.displayClientMessage(Component.literal("RTC-400 unpaired"), false);
+            return true;
+        }
+        boolean ok = controller.linkHead(RTCSignalPairingManager.LinkHead.HEAD_1, framePos, player.getUUID());
+        if (stack != null) {
+            clearPairingPos(stack);
+        }
+        player.displayClientMessage(Component.literal(ok ? "RTC-400 pairing finished" : "RTC-400 pairing failed"),
+                false);
+        return ok;
     }
 
     private static int[] getPairingPos(ItemStack stack) {

@@ -1,11 +1,17 @@
 package com.gamearoosdevelopment.realistictrafficcontrol.util;
 
 import com.gamearoosdevelopment.realistictrafficcontrol.ModRealisticTrafficControl;
+import com.gamearoosdevelopment.realistictrafficcontrol.blocks.BellBlock;
 import com.gamearoosdevelopment.realistictrafficcontrol.blocks.BlockBaseTrafficLight;
+import com.gamearoosdevelopment.realistictrafficcontrol.blocks.BlockCrossingGateBase;
+import com.gamearoosdevelopment.realistictrafficcontrol.blocks.BlockCrossingGateGate;
 import com.gamearoosdevelopment.realistictrafficcontrol.blocks.BlockDigitalSign;
+import com.gamearoosdevelopment.realistictrafficcontrol.blocks.BlockLampBase;
 import com.gamearoosdevelopment.realistictrafficcontrol.blocks.BlockSign;
 import com.gamearoosdevelopment.realistictrafficcontrol.blocks.BlockStreetSign;
 import com.gamearoosdevelopment.realistictrafficcontrol.blocks.BlockTrafficLight5Upper;
+import com.gamearoosdevelopment.realistictrafficcontrol.blocks.BlockVerticalWigWag;
+import com.gamearoosdevelopment.realistictrafficcontrol.blocks.BlockWigWag;
 import com.gamearoosdevelopment.realistictrafficcontrol.blocks.ConnectingPoleBlock;
 import com.gamearoosdevelopment.realistictrafficcontrol.blocks.HorizontalPoleBlock;
 import com.gamearoosdevelopment.realistictrafficcontrol.blocks.RTCProperties;
@@ -58,11 +64,18 @@ public final class PoleAssembly {
         if (!originState.hasProperty(RTCProperties.ROTATION) || !isRtc(originState)) {
             return out;
         }
+        // Crossing / railroad pieces rotate on their own — do not spin the pole stack with them.
+        if (isRailroadEquipmentBlock(originState.getBlock())) {
+            return out;
+        }
         int rot = originState.getValue(RTCProperties.ROTATION);
         for (Direction direction : Direction.values()) {
             BlockPos neighbor = origin.relative(direction);
             BlockState other = level.getBlockState(neighbor);
             if (!other.hasProperty(RTCProperties.ROTATION) || !isRtc(other)) {
+                continue;
+            }
+            if (isRailroadEquipmentBlock(other.getBlock())) {
                 continue;
             }
             if (isPole(originState) || isPole(other) || other.getValue(RTCProperties.ROTATION) == rot) {
@@ -106,6 +119,19 @@ public final class PoleAssembly {
                 || block instanceof BlockSign
                 || block instanceof BlockDigitalSign
                 || block instanceof BlockStreetSign;
+    }
+
+    /** Crossing / railroad pieces rotate independently of pole/frame assemblies. */
+    public static boolean isRailroadEquipmentBlock(net.minecraft.world.level.block.Block block) {
+        if (block instanceof BellBlock || block instanceof BlockLampBase
+                || block instanceof BlockWigWag || block instanceof BlockVerticalWigWag
+                || block instanceof BlockCrossingGateGate || block instanceof BlockCrossingGateBase) {
+            return true;
+        }
+        String path = BuiltInRegistries.BLOCK.getKey(block).getPath();
+        return path.startsWith("crossing_gate") || path.startsWith("overhead")
+                || path.contains("bell") || path.contains("safetran") || path.equals("wayside_horn")
+                || path.contains("wig_wag") || path.equals("quiet_zone_signal") || path.equals("gate_guard");
     }
 
     /** Target the yellow face highlight can bind to. */

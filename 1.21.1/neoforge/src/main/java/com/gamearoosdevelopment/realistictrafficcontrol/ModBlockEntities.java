@@ -24,6 +24,7 @@ import com.gamearoosdevelopment.realistictrafficcontrol.tileentity.WireAnchorBlo
 import com.gamearoosdevelopment.realistictrafficcontrol.tileentity.DigitalSignBlockEntity;
 import com.gamearoosdevelopment.realistictrafficcontrol.tileentity.DigitalSignControllerBlockEntity;
 import com.gamearoosdevelopment.realistictrafficcontrol.tileentity.MessageBoardBlockEntity;
+import com.gamearoosdevelopment.realistictrafficcontrol.tileentity.RTC400BlockEntity;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.block.Block;
@@ -129,6 +130,10 @@ public final class ModBlockEntities {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<Type3BarrierBlockEntity>> TYPE_3_BARRIER =
             BLOCK_ENTITIES.register("type_3_barrier", () -> BlockEntityType.Builder.of(
                     Type3BarrierBlockEntity::new, ModBlocks.type3BarrierBlocks().toArray(new Block[0])).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<RTC400BlockEntity>> RTC_400 =
+            BLOCK_ENTITIES.register("rtc_400", () -> BlockEntityType.Builder.of(
+                    RTC400BlockEntity::new, ModBlocks.RTC_400.get()).build(null));
 
     private ModBlockEntities() {
     }

@@ -58,7 +58,9 @@ public class CrossingGateGateBlockEntity extends SyncableBlockEntity
     private float crossingGateLength = 4;
     private float upperRotationLimit = 60;
     private float lowerRotationLimit = 0;
-    private float delay = 4;
+    /** Seconds to wait after Closing starts before the boom moves. Keep short so Create trains
+     * held at the approach do not wait forever, and unheld approaches still get a timely boom. */
+    private float delay = 1;
     private float lightStartOffset = 1;
     private GateLightCount gateLightCount = GateLightCount.ThreeLights;
 

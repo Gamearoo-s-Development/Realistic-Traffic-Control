@@ -48,7 +48,7 @@ public class CrossingLampsBlockEntityRenderer implements BlockEntityRenderer<Cro
 
         poseStack.translate(-0.5, -0.5, -0.5);
 
-        CrossingLampRender.renderAssemblies(poseStack, buffer, packedLight, modelPrefix,
+        CrossingLampRender.renderHousingAndAssemblies(poseStack, buffer, packedLight, modelPrefix,
                 te.getNeBulbRotation(), te.getNwBulbRotation(), te.getSeBulbRotation(),
                 te.getSwBulbRotation(), lampState, false);
 
