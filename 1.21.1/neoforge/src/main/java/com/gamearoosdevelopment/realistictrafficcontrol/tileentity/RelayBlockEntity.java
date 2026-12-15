@@ -462,7 +462,7 @@ public class RelayBlockEntity extends SyncableBlockEntity implements IScannerSub
             // Carriage presence stays in CreateCompat — do not reintroduce heavy scans into
             // TrainSignalCompat (that path ran on every Scanner ghost check in 5.0 and froze loads).
             if (ModRealisticTrafficControl.CREATE_INSTALLED
-                    && CreateCompat.hasCarriageNear(level, island.getFirst(),
+                    && CreateCompat.hasCarriageNear(level, island.getFirst(), island.getSecond(),
                             CreateCompat.ISLAND_STOP_DISTANCE)) {
                 return true;
             }

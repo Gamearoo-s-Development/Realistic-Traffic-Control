@@ -953,6 +953,18 @@ public class TrafficLightControlBoxBlockEntity extends SyncableBlockEntity {
         return automator;
     }
 
+    /** Comparator strength: 15 while the automator is on yellow or red, otherwise 0. */
+    public int getComparatorSignal() {
+        return getAutomator().isYellowOrRed() ? 15 : 0;
+    }
+
+    private void updateComparatorOutput() {
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        level.updateNeighbourForOutputSignal(worldPosition, getBlockState().getBlock());
+    }
+
     private enum LeftTripDirection {
         NONE,
         NORTH_SOUTH_LEFT,
@@ -1005,13 +1017,39 @@ public class TrafficLightControlBoxBlockEntity extends SyncableBlockEntity {
             this.crossWarningTime = Config.hawkDefaultFlashRedSeconds;
         }
 
+        /** True while the current phase is yellow or red (including HAWK / arrow clearance). */
+        public boolean isYellowOrRed() {
+            return isYellowStage(lastStage) || isRedStage(lastStage);
+        }
+
+        private static boolean isYellowStage(Stages stage) {
+            return stage == Stages.Yellow
+                    || stage == Stages.Direction1LeftTurnArrowYellow
+                    || stage == Stages.Direction2LeftTurnArrowYellow
+                    || stage == Stages.BothTurnArrowYellow
+                    || stage == Stages.Direction1RightTurnArrowYellow
+                    || stage == Stages.Direction2RightTurnArrowYellow
+                    || stage == Stages.HawkFlashYellow
+                    || stage == Stages.HawkSolidYellow;
+        }
+
+        private static boolean isRedStage(Stages stage) {
+            return stage == Stages.Red
+                    || stage == Stages.HawkSolidRed
+                    || stage == Stages.HawkFlashRed;
+        }
+
         public void reset() {
+            boolean wasClearance = isYellowOrRed();
             lastStage = Stages.Red;
             forcedNextRightOfWay = null;
             if (northMain) {
                 lastRightOfWay = RightOfWays.EastWest;
             } else {
                 lastRightOfWay = RightOfWays.NorthSouth;
+            }
+            if (wasClearance != isYellowOrRed()) {
+                TrafficLightControlBoxBlockEntity.this.updateComparatorOutput();
             }
             activeSplitDirection = Direction.NORTH;
             nextNorthSouthSplitDirection = Direction.NORTH;
@@ -1442,7 +1480,11 @@ public class TrafficLightControlBoxBlockEntity extends SyncableBlockEntity {
 
             SensorCheckResult sensorResults = checkSensors(lastRightOfWay);
             applyApproachEnableRules(lastRightOfWay, sensorResults);
+            boolean wasClearance = isYellowOrRed();
             lastStage = updateLightsByStage(getNextLogicalStage(lastStage, lastRightOfWay, sensorResults));
+            if (wasClearance != isYellowOrRed()) {
+                TrafficLightControlBoxBlockEntity.this.updateComparatorOutput();
+            }
 
             markDirty();
         }

@@ -34,10 +34,13 @@ public final class CreateCompat {
             "com.simibubi.create.content.trains.entity.CarriageContraptionEntity";
     private static final String TRACK_BLOCK =
             "com.simibubi.create.content.trains.track.ITrackBlock";
+    private static final String CREATE_CLASS = "com.simibubi.create.Create";
 
     private static volatile Class<?> contraptionEntityClass;
     private static volatile Class<?> carriageEntityClass;
     private static volatile Class<?> trackBlockClass;
+    private static volatile Object cachedRailwaysGlobal;
+    private static volatile java.lang.reflect.Method cachedRailwaysSided;
 
     /** EntityType → carriage? — avoids string/registry work per entity in large getEntities. */
     private static final ConcurrentHashMap<EntityType<?>, Boolean> CARRIAGE_TYPE_CACHE =
@@ -108,7 +111,9 @@ public final class CreateCompat {
                     if (!isTrackBlock(level, candidate, type)) {
                         continue;
                     }
-                    double distance = candidate.distSqr(shuntPos);
+                    // Prefer the rail at the shunt's own Y — ignore stacked / buried road tracks.
+                    int levelDelta = Math.abs(candidate.getY() - shuntPos.getY());
+                    double distance = candidate.distSqr(shuntPos) + levelDelta * levelDelta * 100.0;
                     if (preferredFacing != null) {
                         // Soft preference for tracks in front of the shunt, matching how 1.12
                         // placement facing was used as the scan axis.
@@ -194,8 +199,12 @@ public final class CreateCompat {
         carriageEntityClass = type;
 
         BlockPos currentBlockPos = BlockPos.containing(currentPosition);
+        Object boundGraph = graphForTrackPos(level, currentBlockPos);
+        // Prefer stock traveling along the walk motion when known; else any aligned bogey.
+        Vec3 walkAxis = null;
         AABB bb = new AABB(currentBlockPos).inflate(4.0, 3.0, 4.0).move(0.0, 1.0, 0.0);
-        for (Entity entity : level.getEntities((Entity) null, bb, candidate -> isTrainCarriage(candidate, type))) {
+        for (Entity entity : level.getEntities((Entity) null, bb,
+                candidate -> isRelevantCarriage(candidate, type, boundGraph, walkAxis))) {
             Vec3 velocity = entity.getDeltaMovement();
             if (velocity.lengthSqr() < 1.0E-6) {
                 velocity = entity.position().subtract(entity.xOld, entity.yOld, entity.zOld);
@@ -256,10 +265,12 @@ public final class CreateCompat {
                 continue;
             }
             Vec3 islandCenter = Vec3.atCenterOf(island);
+            Object boundGraph = graphForTrackPos(level, island);
+            Vec3 axis = approachAxisFromTrack(level, island, null);
             double stopSqr = square(ISLAND_STOP_DISTANCE);
             for (Entity entity : level.getEntities((Entity) null,
                     new AABB(island).inflate(ISLAND_STOP_DISTANCE + 1.0),
-                    candidate -> isTrainCarriage(candidate, type)
+                    candidate -> isRelevantCarriage(candidate, type, boundGraph, axis)
                             && candidate.position().distanceToSqr(islandCenter) <= stopSqr)) {
                 Object carriage = resolveCarriage(entity);
                 Object train = carriage == null ? null : trainFromCarriage(carriage);
@@ -282,12 +293,14 @@ public final class CreateCompat {
                 Vec3 forward = facing != null
                         ? new Vec3(facing.getStepX(), facing.getStepY(), facing.getStepZ())
                         : Vec3.ZERO;
+                Object boundGraph = graphForTrackPos(level, border);
                 for (BlockPos island : islands) {
                     if (island == null) {
                         continue;
                     }
+                    Vec3 approach = approachAxis(border, facing, island);
                     forEachCarriageAlongSegment(level, type, start, Vec3.atCenterOf(island),
-                            APPROACH_CORRIDOR_INFLATE, entity -> {
+                            APPROACH_CORRIDOR_INFLATE, boundGraph, approach, entity -> {
                                 if (!isInApproachCorridor(entity.position(), start, forward, islands)
                                         || !isInCrawlBand(entity.position(), islands, stopSqr, crawlSqr)) {
                                     return;
@@ -308,12 +321,14 @@ public final class CreateCompat {
                 Direction facing = index < facings.size() ? facings.get(index) : Direction.NORTH;
                 index++;
                 Vec3 start = Vec3.atCenterOf(border);
+                Object boundGraph = graphForTrackPos(level, border);
+                Vec3 approach = approachAxis(border, facing, null);
                 Vec3 forward = facing != null
                         ? new Vec3(facing.getStepX(), facing.getStepY(), facing.getStepZ())
                         : Vec3.ZERO;
                 for (Entity entity : level.getEntities((Entity) null,
                         new AABB(border).inflate(ISLAND_STOP_DISTANCE + 1.0),
-                        candidate -> isTrainCarriage(candidate, type)
+                        candidate -> isRelevantCarriage(candidate, type, boundGraph, approach)
                                 && isInApproachCorridor(candidate.position(), start, forward, islands))) {
                     Object carriage = resolveCarriage(entity);
                     Object train = carriage == null ? null : trainFromCarriage(carriage);
@@ -362,6 +377,219 @@ public final class CreateCompat {
         try {
             return carriage.getClass().getField("train").get(carriage);
         } catch (ReflectiveOperationException | RuntimeException ex) {
+            return null;
+        }
+    }
+
+    /**
+     * |cosθ| floor for bogey edge vs shunt approach. Perpendicular crossing traffic (~0) is
+     * rejected; same-line stock (~1) counts. Create crossings share one TrackGraph, so graph
+     * alone cannot separate road/rail that cross at grade.
+     */
+    private static final double APPROACH_AXIS_DOT = 0.55;
+
+    /**
+     * Create road cars are also {@code CarriageContraptionEntity}s — often on another
+     * {@code TrackGraph}, but grade crossings share a graph with the rail. Require both the
+     * shunt-bound graph (when distinct) and bogey travel aligned with the shunt approach axis.
+     */
+    private static boolean isRelevantCarriage(Entity entity, Class<?> carriageType, Object boundGraph,
+            Vec3 approachAxis) {
+        return isTrainCarriage(entity, carriageType)
+                && isOnBoundGraph(entity, boundGraph)
+                && isAlignedWithApproach(entity, approachAxis);
+    }
+
+    private static boolean isAlignedWithApproach(Entity entity, Vec3 approachAxis) {
+        if (approachAxis == null || approachAxis.lengthSqr() < 1.0E-6) {
+            return true;
+        }
+        Vec3 trainDir = carriageEdgeDirection(entity);
+        if (trainDir == null || trainDir.lengthSqr() < 1.0E-6) {
+            trainDir = entityMovement(entity);
+        }
+        if (trainDir.lengthSqr() < 1.0E-8) {
+            // No edge / motion — do not trip a crossing from an ambiguous parked bogey.
+            return false;
+        }
+        return Math.abs(trainDir.normalize().dot(approachAxis.normalize())) >= APPROACH_AXIS_DOT;
+    }
+
+    /** Direction of the carriage's leading bogey along its current Create track edge. */
+    private static Vec3 carriageEdgeDirection(Entity entity) {
+        try {
+            Object carriage = resolveCarriage(entity);
+            if (carriage == null) {
+                return null;
+            }
+            Object point = carriage.getClass().getMethod("getLeadingPoint").invoke(carriage);
+            if (point == null) {
+                return null;
+            }
+            Object edge = point.getClass().getField("edge").get(point);
+            if (edge != null) {
+                Object dir = edge.getClass().getMethod("getDirection", boolean.class).invoke(edge, true);
+                if (dir instanceof Vec3 v && v.lengthSqr() > 1.0E-6) {
+                    return v;
+                }
+            }
+            Object n1 = point.getClass().getField("node1").get(point);
+            Object n2 = point.getClass().getField("node2").get(point);
+            if (n1 == null || n2 == null) {
+                return null;
+            }
+            Object loc1 = n1.getClass().getMethod("getLocation").invoke(n1);
+            Object loc2 = n2.getClass().getMethod("getLocation").invoke(n2);
+            Vec3 a = nodeLocationVec(loc1);
+            Vec3 b = nodeLocationVec(loc2);
+            if (a == null || b == null) {
+                return null;
+            }
+            return b.subtract(a);
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            return null;
+        }
+    }
+
+    private static Vec3 nodeLocationVec(Object trackNodeLocation) {
+        if (trackNodeLocation == null) {
+            return null;
+        }
+        try {
+            Object vec = trackNodeLocation.getClass().getMethod("getLocation").invoke(trackNodeLocation);
+            if (vec instanceof Vec3 v) {
+                return v;
+            }
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+        }
+        if (trackNodeLocation instanceof Vec3 v) {
+            return v;
+        }
+        return null;
+    }
+
+    private static Vec3 approachAxis(BlockPos from, Direction facing, BlockPos toward) {
+        if (from != null && toward != null) {
+            Vec3 delta = Vec3.atCenterOf(toward).subtract(Vec3.atCenterOf(from));
+            if (delta.horizontalDistanceSqr() > 1.0E-3) {
+                return new Vec3(delta.x, 0.0, delta.z);
+            }
+        }
+        if (facing != null) {
+            return new Vec3(facing.getStepX(), 0.0, facing.getStepZ());
+        }
+        return null;
+    }
+
+    /** Prefer shunt facing among Create track axes at the origin (handles crossing blocks). */
+    private static Vec3 approachAxisFromTrack(Level level, BlockPos origin, Direction facing) {
+        if (facing != null) {
+            return new Vec3(facing.getStepX(), 0.0, facing.getStepZ());
+        }
+        Class<?> type = resolve(TRACK_BLOCK, trackBlockClass);
+        if (type == null || origin == null || level == null) {
+            return null;
+        }
+        trackBlockClass = type;
+        Vec3 axis = pickTrackAxis(level, origin, type, Vec3.ZERO);
+        if (axis.lengthSqr() < 1.0E-6) {
+            return null;
+        }
+        return new Vec3(axis.x, 0.0, axis.z);
+    }
+
+    private static boolean isOnBoundGraph(Entity entity, Object boundGraph) {
+        if (boundGraph == null) {
+            return true;
+        }
+        Object carriage = resolveCarriage(entity);
+        Object train = carriage == null ? null : trainFromCarriage(carriage);
+        if (train == null) {
+            return false;
+        }
+        try {
+            Object graph = train.getClass().getField("graph").get(train);
+            if (graph == null) {
+                return false;
+            }
+            if (graph == boundGraph) {
+                return true;
+            }
+            Object a = graph.getClass().getField("id").get(graph);
+            Object b = boundGraph.getClass().getField("id").get(boundGraph);
+            return a != null && a.equals(b);
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            return false;
+        }
+    }
+
+    /** Resolve the Create {@code TrackGraph} that owns the track at {@code trackPos}. */
+    private static Object graphForTrackPos(Level level, BlockPos trackPos) {
+        if (level == null || trackPos == null) {
+            return null;
+        }
+        Object railways = railways(level);
+        if (railways == null) {
+            return null;
+        }
+        try {
+            Object networks = railways.getClass().getField("trackNetworks").get(railways);
+            if (!(networks instanceof java.util.Map<?, ?> map) || map.isEmpty()) {
+                return null;
+            }
+            Vec3 center = Vec3.atCenterOf(trackPos);
+            // Prefer a graph that actually has a node at this track.
+            for (Object graph : map.values()) {
+                if (graph == null) {
+                    continue;
+                }
+                Object node = graph.getClass()
+                        .getMethod("locateNode", Level.class, Vec3.class)
+                        .invoke(graph, level, center);
+                if (node != null) {
+                    return graph;
+                }
+            }
+            // Fallback: nearest graph within a few blocks (crossing / slight misalignment).
+            Object best = null;
+            float bestDist = Float.MAX_VALUE;
+            for (Object graph : map.values()) {
+                if (graph == null) {
+                    continue;
+                }
+                Object distObj = graph.getClass()
+                        .getMethod("distanceToLocationSqr", Level.class, Vec3.class)
+                        .invoke(graph, level, center);
+                if (!(distObj instanceof Number n)) {
+                    continue;
+                }
+                float dist = n.floatValue();
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    best = graph;
+                }
+            }
+            return bestDist <= 16.0f ? best : null;
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            ModRealisticTrafficControl.LOGGER.debug("Create graphForTrackPos failed at {}", trackPos, ex);
+            return null;
+        }
+    }
+
+    private static Object railways(Level level) {
+        try {
+            java.lang.reflect.Method sided = cachedRailwaysSided;
+            Object railways = cachedRailwaysGlobal;
+            if (sided == null || railways == null) {
+                Class<?> create = Class.forName(CREATE_CLASS, false, CreateCompat.class.getClassLoader());
+                railways = create.getField("RAILWAYS").get(null);
+                sided = railways.getClass().getMethod("sided",
+                        Class.forName("net.minecraft.world.level.LevelAccessor"));
+                cachedRailwaysGlobal = railways;
+                cachedRailwaysSided = sided;
+            }
+            return sided.invoke(railways, level);
+        } catch (Throwable t) {
             return null;
         }
     }
@@ -482,6 +710,14 @@ public final class CreateCompat {
 
     /** True when a Create carriage is near the given track origin (island / local occupancy). */
     public static boolean hasCarriageNear(Level level, BlockPos origin, double radius) {
+        return hasCarriageNear(level, origin, null, radius);
+    }
+
+    /**
+     * Island / local occupancy. {@code facing} is the shunt facing so perpendicular crossing
+     * traffic (no shunts on that approach) does not count.
+     */
+    public static boolean hasCarriageNear(Level level, BlockPos origin, Direction facing, double radius) {
         if (!ModRealisticTrafficControl.CREATE_INSTALLED || level == null || origin == null
                 || isInvalidOrigin(origin)) {
             return false;
@@ -491,8 +727,15 @@ public final class CreateCompat {
             return false;
         }
         carriageEntityClass = type;
+        Object boundGraph = graphForTrackPos(level, origin);
+        Vec3 approach = approachAxis(origin, facing, null);
+        if (approach == null) {
+            approach = approachAxisFromTrack(level, origin, facing);
+        }
         AABB bb = new AABB(origin).inflate(radius);
-        return !level.getEntities((Entity) null, bb, candidate -> isTrainCarriage(candidate, type)).isEmpty();
+        Vec3 axis = approach;
+        return !level.getEntities((Entity) null, bb,
+                candidate -> isRelevantCarriage(candidate, type, boundGraph, axis)).isEmpty();
     }
 
     /**
@@ -524,17 +767,29 @@ public final class CreateCompat {
         double stopSqr = square(ISLAND_STOP_DISTANCE);
         // Small boxes at each island — never one AABB spanning the whole crossing.
         for (BlockPos island : islands) {
-            if (anyCarriageInBox(level, type, new AABB(island).inflate(ISLAND_STOP_DISTANCE + 1.0),
-                    e -> e.position().distanceToSqr(Vec3.atCenterOf(island)) <= stopSqr)) {
+            Object boundGraph = graphForTrackPos(level, island);
+            Vec3 axis = approachAxisFromTrack(level, island, null);
+            if (islands.size() >= 2) {
+                BlockPos other = islands.get(0).equals(island) ? islands.get(1) : islands.get(0);
+                Vec3 pairAxis = approachAxis(island, null, other);
+                if (pairAxis != null) {
+                    axis = pairAxis;
+                }
+            }
+            Vec3 approach = axis;
+            if (anyCarriageInBox(level, type, new AABB(island).inflate(ISLAND_STOP_DISTANCE + 1.0), boundGraph,
+                    approach, e -> e.position().distanceToSqr(Vec3.atCenterOf(island)) <= stopSqr)) {
                 return true;
             }
         }
         if (islands.size() >= 2) {
             for (int i = 0; i < islands.size(); i++) {
                 Vec3 a = Vec3.atCenterOf(islands.get(i));
+                Object boundGraph = graphForTrackPos(level, islands.get(i));
                 for (int j = i + 1; j < islands.size(); j++) {
                     Vec3 b = Vec3.atCenterOf(islands.get(j));
-                    if (anyCarriageAlongSegment(level, type, a, b, ISLAND_LOOP_INFLATE,
+                    Vec3 approach = new Vec3(b.x - a.x, 0.0, b.z - a.z);
+                    if (anyCarriageAlongSegment(level, type, a, b, ISLAND_LOOP_INFLATE, boundGraph, approach,
                             e -> isOnIslandSpan(e.position(), a, b))) {
                         return true;
                     }
@@ -572,6 +827,9 @@ public final class CreateCompat {
      * Border approach circuit (Create): any carriage near the border or on the border→island
      * corridor occupies the approach. Facing is only a fallback when no islands are paired —
      * wrong placement facing must not prevent activation.
+     * <p>
+     * Road-car networks share Create's carriage entities but live on a separate {@code TrackGraph};
+     * only stock on the shunt-bound graph counts.
      */
     public static ApproachStatus getApproachStatus(Level level, BlockPos origin, Direction facing,
             List<BlockPos> islandDestinations, double radius) {
@@ -586,6 +844,7 @@ public final class CreateCompat {
         carriageEntityClass = type;
 
         Vec3 start = Vec3.atCenterOf(origin);
+        Object boundGraph = graphForTrackPos(level, origin);
         Vec3 forward = facing != null
                 ? new Vec3(facing.getStepX(), facing.getStepY(), facing.getStepZ())
                 : Vec3.ZERO;
@@ -598,8 +857,9 @@ public final class CreateCompat {
                 if (island == null || isInvalidOrigin(island)) {
                     continue;
                 }
+                Vec3 approach = approachAxis(origin, facing, island);
                 forEachCarriageAlongSegment(level, type, start, Vec3.atCenterOf(island),
-                        APPROACH_CORRIDOR_INFLATE, entity -> {
+                        APPROACH_CORRIDOR_INFLATE, boundGraph, approach, entity -> {
                             if (seen.add(entity.getId())
                                     && isInApproachCorridor(entity.position(), start, forward,
                                             islandDestinations)) {
@@ -607,24 +867,28 @@ public final class CreateCompat {
                             }
                         });
             }
-            forEachCarriageAlongSegment(level, type, start, start, APPROACH_CORRIDOR_INFLATE, entity -> {
-                if (seen.add(entity.getId())
-                        && entity.position().distanceToSqr(start) <= square(APPROACH_CORRIDOR_INFLATE)) {
-                    hits.add(entity);
-                }
-            });
+            Vec3 localApproach = approachAxis(origin, facing, null);
+            forEachCarriageAlongSegment(level, type, start, start, APPROACH_CORRIDOR_INFLATE, boundGraph,
+                    localApproach, entity -> {
+                        if (seen.add(entity.getId())
+                                && entity.position().distanceToSqr(start) <= square(APPROACH_CORRIDOR_INFLATE)) {
+                            hits.add(entity);
+                        }
+                    });
         } else if (forward.lengthSqr() > 1.0E-6) {
             double look = Math.min(APPROACH_LOOKAHEAD_BLOCKS, Math.max(radius, 16.0));
+            Vec3 approach = approachAxis(origin, facing, null);
             forEachCarriageAlongSegment(level, type, start, start.add(forward.scale(look)),
-                    APPROACH_CORRIDOR_INFLATE, entity -> {
+                    APPROACH_CORRIDOR_INFLATE, boundGraph, approach, entity -> {
                         if (seen.add(entity.getId())
                                 && isInApproachCorridor(entity.position(), start, forward, null)) {
                             hits.add(entity);
                         }
                     });
         } else {
+            Vec3 approach = approachAxisFromTrack(level, origin, facing);
             forEachCarriageAlongSegment(level, type, start, start, Math.max(radius, APPROACH_CORRIDOR_INFLATE),
-                    entity -> {
+                    boundGraph, approach, entity -> {
                         if (seen.add(entity.getId())) {
                             hits.add(entity);
                         }
@@ -772,19 +1036,24 @@ public final class CreateCompat {
         boolean movingTowardsDestination = false;
         java.util.HashSet<Integer> seen = new java.util.HashSet<>();
         java.util.ArrayList<Entity> hits = new java.util.ArrayList<>();
+        Object boundGraph = graphForTrackPos(level, request.getStartingPos());
+        Direction requestFacing = request.getStartDirection();
         if (destinations != null && !destinations.isEmpty()) {
             for (BlockPos destination : destinations) {
-                forEachCarriageAlongSegment(level, type, start, Vec3.atCenterOf(destination), 12.0, entity -> {
-                    if (seen.add(entity.getId()) && isInRequestCorridor(entity, request, maxDistance)) {
-                        hits.add(entity);
-                    }
-                });
+                Vec3 approach = approachAxis(request.getStartingPos(), requestFacing, destination);
+                forEachCarriageAlongSegment(level, type, start, Vec3.atCenterOf(destination), 12.0, boundGraph,
+                        approach, entity -> {
+                            if (seen.add(entity.getId()) && isInRequestCorridor(entity, request, maxDistance)) {
+                                hits.add(entity);
+                            }
+                        });
             }
         } else {
             Direction direction = request.getStartDirection();
             Vec3 end = start.add(direction.getStepX() * maxDistance, direction.getStepY() * maxDistance,
                     direction.getStepZ() * maxDistance);
-            forEachCarriageAlongSegment(level, type, start, end, 12.0, entity -> {
+            Vec3 approach = approachAxis(request.getStartingPos(), direction, null);
+            forEachCarriageAlongSegment(level, type, start, end, 12.0, boundGraph, approach, entity -> {
                 if (seen.add(entity.getId()) && isInRequestCorridor(entity, request, maxDistance)) {
                     hits.add(entity);
                 }
@@ -817,14 +1086,15 @@ public final class CreateCompat {
         }
         boolean match = false;
         String className = entity.getClass().getName();
-        if (className.contains("CarriageContraption") || className.contains("CarriageBogey")
-                || className.contains("train.entity")) {
+        // Road cars are also CarriageContraptionEntity — filter by TrackGraph, not entity type.
+        // Do not match generic OrientedContraption / AbstractContraption (pistons, bearings, etc.).
+        if (className.contains("CarriageContraption") || className.contains("CarriageBogey")) {
             match = true;
         } else {
             ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(type);
             if (key != null && "create".equals(key.getNamespace())) {
                 String path = key.getPath();
-                match = path.contains("carriage") || path.contains("train") || path.contains("contraption");
+                match = path.contains("carriage");
             }
         }
         CARRIAGE_TYPE_CACHE.put(type, match);
@@ -836,28 +1106,34 @@ public final class CreateCompat {
      * (border→island spans were scanning half the world and freezing ticks).
      */
     private static boolean anyCarriageAlongSegment(Level level, Class<?> carriageType, Vec3 start, Vec3 end,
-            double inflate, java.util.function.Predicate<Entity> extra) {
+            double inflate, Object boundGraph, Vec3 approachAxis, java.util.function.Predicate<Entity> extra) {
         Vec3 delta = end.subtract(start);
         double length = Math.sqrt(delta.lengthSqr());
+        Vec3 axis = approachAxis;
+        if (axis == null && length >= 1.0E-3) {
+            axis = new Vec3(delta.x, 0.0, delta.z);
+        }
         if (length < 1.0E-3) {
-            return anyCarriageInBox(level, carriageType, new AABB(start, start).inflate(inflate), extra);
+            return anyCarriageInBox(level, carriageType, new AABB(start, start).inflate(inflate), boundGraph, axis,
+                    extra);
         }
         // Step ~12 blocks so a 100-block approach is ~9 tiny queries, not one mega-box.
         int steps = Math.max(1, (int) Math.ceil(length / 12.0));
         Vec3 step = delta.scale(1.0 / steps);
         for (int i = 0; i <= steps; i++) {
             Vec3 sample = start.add(step.scale(i));
-            if (anyCarriageInBox(level, carriageType, new AABB(sample, sample).inflate(inflate), extra)) {
+            if (anyCarriageInBox(level, carriageType, new AABB(sample, sample).inflate(inflate), boundGraph, axis,
+                    extra)) {
                 return true;
             }
         }
         return false;
     }
 
-    private static boolean anyCarriageInBox(Level level, Class<?> carriageType, AABB box,
-            java.util.function.Predicate<Entity> extra) {
+    private static boolean anyCarriageInBox(Level level, Class<?> carriageType, AABB box, Object boundGraph,
+            Vec3 approachAxis, java.util.function.Predicate<Entity> extra) {
         for (Entity entity : level.getEntities((Entity) null, box,
-                candidate -> isTrainCarriage(candidate, carriageType)
+                candidate -> isRelevantCarriage(candidate, carriageType, boundGraph, approachAxis)
                         && (extra == null || extra.test(candidate)))) {
             return true;
         }
@@ -865,17 +1141,20 @@ public final class CreateCompat {
     }
 
     private static void forEachCarriageAlongSegment(Level level, Class<?> carriageType, Vec3 start, Vec3 end,
-            double inflate, java.util.function.Consumer<Entity> consumer) {
+            double inflate, Object boundGraph, Vec3 approachAxis, java.util.function.Consumer<Entity> consumer) {
         Vec3 delta = end.subtract(start);
         double length = Math.sqrt(delta.lengthSqr());
         int steps = length < 1.0E-3 ? 0 : Math.max(1, (int) Math.ceil(length / 12.0));
         Vec3 step = steps == 0 ? Vec3.ZERO : delta.scale(1.0 / steps);
+        final Vec3 axis = approachAxis != null || length < 1.0E-3
+                ? approachAxis
+                : new Vec3(delta.x, 0.0, delta.z);
         java.util.HashSet<Integer> seen = new java.util.HashSet<>();
         for (int i = 0; i <= steps; i++) {
             Vec3 sample = start.add(step.scale(i));
             AABB box = new AABB(sample, sample).inflate(inflate);
             for (Entity entity : level.getEntities((Entity) null, box,
-                    candidate -> isTrainCarriage(candidate, carriageType))) {
+                    candidate -> isRelevantCarriage(candidate, carriageType, boundGraph, axis))) {
                 if (seen.add(entity.getId())) {
                     consumer.accept(entity);
                 }
