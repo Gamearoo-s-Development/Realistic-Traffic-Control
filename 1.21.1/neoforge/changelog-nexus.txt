@@ -1,4 +1,4 @@
-Realistic Traffic Control 5.0.1 — NeoForge 1.21.1
-- Fixed slow game startup
-- Fixed slow world loading
-- Fixed Not Responding during load
+Realistic Traffic Control 5.0.2 — NeoForge 1.21.1
+- Control boxes output comparator on yellow/red (e.g. hold Create road cars at intersections / other redstone)
+- Create crossings ignore perpendicular / road-car traffic at grade crossings
+- Fixed Safetran Type 3 Bell texture

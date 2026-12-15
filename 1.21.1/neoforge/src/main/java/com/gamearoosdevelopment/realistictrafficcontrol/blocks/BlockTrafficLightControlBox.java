@@ -117,6 +117,20 @@ public class BlockTrafficLightControlBox extends Block implements EntityBlock {
         super.neighborChanged(state, level, pos, block, fromPos, isMoving);
     }
 
+    /** Comparator reads yellow/red clearance as a full-strength signal (same idea as crossing relays). */
+    @Override
+    protected boolean hasAnalogOutputSignal(BlockState state) {
+        return true;
+    }
+
+    @Override
+    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+        if (level.getBlockEntity(pos) instanceof TrafficLightControlBoxBlockEntity box) {
+            return box.getComparatorSignal();
+        }
+        return 0;
+    }
+
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
         if (!state.is(newState.getBlock())) {
