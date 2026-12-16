@@ -20,6 +20,7 @@ import com.gamearoosdevelopment.realistictrafficcontrol.tileentity.VerticalWigWa
 import com.gamearoosdevelopment.realistictrafficcontrol.tileentity.DigitalSignBlockEntity;
 import com.gamearoosdevelopment.realistictrafficcontrol.tileentity.DigitalSignControllerBlockEntity;
 import com.gamearoosdevelopment.realistictrafficcontrol.tileentity.MessageBoardBlockEntity;
+import com.gamearoosdevelopment.realistictrafficcontrol.compat.create.CreateRtcSignalAccess;
 import com.gamearoosdevelopment.realistictrafficcontrol.signals.RTC400LinkHelper;
 import com.gamearoosdevelopment.realistictrafficcontrol.signals.RTCSignalPairingManager;
 import com.gamearoosdevelopment.realistictrafficcontrol.tileentity.RTC400BlockEntity;
@@ -79,15 +80,20 @@ public class CrossingRelayTunerItem extends Item {
         BlockEntity paired = level.getBlockEntity(pairedPos);
 
         if (selected != null) {
-            checkUseOnBlockEntity(level, selected, paired, player);
+            checkUseOnBlockEntity(level, selected, paired, player, stack);
         } else {
-            checkUseOnBlock(level, pos, paired, player);
+            checkUseOnBlock(level, pos, paired, player, stack);
         }
 
         return InteractionResult.SUCCESS;
     }
 
-    private void checkUseOnBlock(Level level, BlockPos pos, BlockEntity paired, Player player) {
+    private void checkUseOnBlock(Level level, BlockPos pos, BlockEntity paired, Player player, ItemStack stack) {
+        if (paired instanceof RTC400BlockEntity controller
+                && CreateRtcSignalAccess.isCreateSignalBlock(level, pos)) {
+            tryPairRtc400RouteSignal(level, player, stack, pos, controller);
+            return;
+        }
         if (paired instanceof TrafficLightControlBoxBlockEntity controlBox) {
             BlockState state = level.getBlockState(pos);
             if (state.getBlock() instanceof TrafficSensorBlock) {
@@ -134,7 +140,8 @@ public class CrossingRelayTunerItem extends Item {
 
             setPairingPos(stack, relayPos);
             if ("RTC-400".equals(typeOfPairing)) {
-                player.displayClientMessage(Component.literal("RTC-400 pairing started — click a traffic-light frame"),
+                player.displayClientMessage(Component.literal(
+                        "RTC-400 pairing — click a traffic-light frame (heads) or Create signal / RTC-400 (route source)"),
                         false);
             } else {
                 player.displayClientMessage(Component.literal("Started pairing with " + typeOfPairing + " at "
@@ -233,7 +240,8 @@ public class CrossingRelayTunerItem extends Item {
         return true;
     }
 
-    private void checkUseOnBlockEntity(Level level, BlockEntity te, BlockEntity pairedTE, Player player) {
+    private void checkUseOnBlockEntity(Level level, BlockEntity te, BlockEntity pairedTE, Player player,
+            ItemStack stack) {
         if (pairedTE instanceof RelayBlockEntity relay) {
             RelayBlockEntity master = relay.getMaster(level);
             if (master == null) {
@@ -304,7 +312,10 @@ public class CrossingRelayTunerItem extends Item {
         if (pairedTE instanceof RTC400BlockEntity controller) {
             if (te instanceof TrafficLightBlockEntity) {
                 // Handled by tryPairRtc400ToFrame via BlockBaseTrafficLight.useItemOn; keep as fallback.
-                tryPairRtc400ToFrame(level, player, null, te.getBlockPos(), controller);
+                tryPairRtc400ToFrame(level, player, stack, te.getBlockPos(), controller);
+            } else if (te instanceof RTC400BlockEntity || CreateRtcSignalAccess.isCreateSignalBlockEntity(te)
+                    || CreateRtcSignalAccess.isCreateSignalBlock(level, te.getBlockPos())) {
+                tryPairRtc400RouteSignal(level, player, stack, te.getBlockPos(), controller);
             }
         }
 
@@ -402,23 +413,115 @@ public class CrossingRelayTunerItem extends Item {
         return tryPairRtc400ToFrame(level, player, stack, framePos, controller);
     }
 
+    /**
+     * Pair a Create signal (or another RTC-400) as the aspect source for main / diverge head.
+     */
+    private static boolean tryPairRtc400RouteSignal(Level level, Player player, ItemStack stack, BlockPos targetPos,
+            RTC400BlockEntity controller) {
+        if (targetPos.equals(controller.getBlockPos())) {
+            player.displayClientMessage(Component.literal("RTC-400: pick a Create signal down the main or diverge"),
+                    false);
+            return false;
+        }
+        // Toggle unpair if already linked.
+        if (targetPos.equals(controller.getRoute1SignalPos())
+                || (controller.getRoute1SignalPos() != null && sameCreateAs(level, targetPos, controller.getRoute1SignalPos()))) {
+            controller.unlinkRouteSignal(RTCSignalPairingManager.LinkHead.HEAD_1);
+            if (stack != null) {
+                clearPairingPos(stack);
+            }
+            player.displayClientMessage(Component.literal("RTC-400 unpaired main route signal"), false);
+            return true;
+        }
+        if (targetPos.equals(controller.getRoute2SignalPos())
+                || (controller.getRoute2SignalPos() != null && sameCreateAs(level, targetPos, controller.getRoute2SignalPos()))) {
+            controller.unlinkRouteSignal(RTCSignalPairingManager.LinkHead.HEAD_2);
+            if (stack != null) {
+                clearPairingPos(stack);
+            }
+            player.displayClientMessage(Component.literal("RTC-400 unpaired diverge route signal"), false);
+            return true;
+        }
+        RTCSignalPairingManager.LinkHead which;
+        String label;
+        if (controller.getRoute1SignalPos() == null) {
+            which = RTCSignalPairingManager.LinkHead.HEAD_1;
+            label = "main (head 1) route signal";
+        } else if (controller.getRoute2SignalPos() == null) {
+            which = RTCSignalPairingManager.LinkHead.HEAD_2;
+            label = "diverge (head 2) route signal";
+        } else {
+            if (stack != null) {
+                clearPairingPos(stack);
+            }
+            player.displayClientMessage(Component.literal(
+                    "RTC-400 already has main + diverge route signals — unpair one first"), false);
+            return false;
+        }
+        boolean ok = controller.linkRouteSignal(which, targetPos);
+        if (stack != null) {
+            clearPairingPos(stack);
+        }
+        player.displayClientMessage(Component.literal(
+                ok ? "RTC-400 paired " + label : "RTC-400: not a Create signal / RTC-400 (or same as this mast)"),
+                false);
+        return ok;
+    }
+
+    private static boolean sameCreateAs(Level level, BlockPos clicked, BlockPos storedCreate) {
+        if (clicked.equals(storedCreate)) {
+            return true;
+        }
+        BlockEntity be = level.getBlockEntity(clicked);
+        if (be instanceof RTC400BlockEntity other) {
+            BlockPos attached = other.getAttachedSignalPos();
+            return attached != null && attached.equals(storedCreate);
+        }
+        return false;
+    }
+
     private static boolean tryPairRtc400ToFrame(Level level, Player player, ItemStack stack, BlockPos framePos,
             RTC400BlockEntity controller) {
-        BlockPos existing = controller.getHead1Pos();
-        if (existing != null && existing.equals(framePos)) {
+        // Unpair if this frame is already linked as main or diverge.
+        if (framePos.equals(controller.getHead1Pos())) {
             controller.unlinkHead(RTCSignalPairingManager.LinkHead.HEAD_1);
             if (stack != null) {
                 clearPairingPos(stack);
             }
-            player.displayClientMessage(Component.literal("RTC-400 unpaired"), false);
+            player.displayClientMessage(Component.literal("RTC-400 unpaired main (head 1)"), false);
             return true;
         }
-        boolean ok = controller.linkHead(RTCSignalPairingManager.LinkHead.HEAD_1, framePos, player.getUUID());
+        if (framePos.equals(controller.getHead2Pos())) {
+            controller.unlinkHead(RTCSignalPairingManager.LinkHead.HEAD_2);
+            if (stack != null) {
+                clearPairingPos(stack);
+            }
+            player.displayClientMessage(Component.literal("RTC-400 unpaired diverge (head 2)"), false);
+            return true;
+        }
+        // First free slot: head 1 = main/normal, head 2 = diverge.
+        RTCSignalPairingManager.LinkHead which;
+        String label;
+        if (controller.getHead1Pos() == null) {
+            which = RTCSignalPairingManager.LinkHead.HEAD_1;
+            label = "main (head 1)";
+        } else if (controller.getHead2Pos() == null) {
+            which = RTCSignalPairingManager.LinkHead.HEAD_2;
+            label = "diverge (head 2)";
+        } else {
+            if (stack != null) {
+                clearPairingPos(stack);
+            }
+            player.displayClientMessage(Component.literal(
+                    "RTC-400 already has main + diverge paired — unpair one first"), false);
+            return false;
+        }
+        boolean ok = controller.linkHead(which, framePos, player.getUUID());
         if (stack != null) {
             clearPairingPos(stack);
         }
-        player.displayClientMessage(Component.literal(ok ? "RTC-400 pairing finished" : "RTC-400 pairing failed"),
-                false);
+        player.displayClientMessage(Component.literal(
+                ok ? "RTC-400 paired " + label : "RTC-400 pairing failed"), false);
         return ok;
     }
 

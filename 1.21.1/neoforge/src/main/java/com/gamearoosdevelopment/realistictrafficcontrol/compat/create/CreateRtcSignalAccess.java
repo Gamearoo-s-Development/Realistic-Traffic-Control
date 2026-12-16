@@ -523,6 +523,9 @@ public final class CreateRtcSignalAccess {
         if (redstonePowered || boundaryForced) {
             effective = CreateAspect.RED;
         }
+        // Do NOT copy the opposite bi-di face (< vs >). With trains both ways, one face can be
+        // red while the other is white — stealing clear from the other direction painted G/G
+        // on duals and ignored real stops. Merge false-red is handled by refineCreateCurrent.
         return new EffectiveAspect(effective, cachedAspect, beAspect, redstonePowered, boundaryForced, pos, side);
     }
 
@@ -610,7 +613,9 @@ public final class CreateRtcSignalAccess {
                 }
 
                 Map.Entry<Object, Object> chosen;
-                if (!usedForced && forcedBranch != null && forcedBranch.toNode() != null) {
+                if (!usedForced && forcedBranch != null && forcedBranch.toNode() != null && outs.size() > 1) {
+                    // Only latch the branch at a real Create fork (tracks joining). Before the
+                    // junction, keep walking the single exit — signal often sits a bit before.
                     chosen = null;
                     for (Map.Entry<Object, Object> opt : outs) {
                         if (opt.getKey().equals(forcedBranch.toNode())
@@ -624,7 +629,7 @@ public final class CreateRtcSignalAccess {
                         return new WalkOutcome(found, EndReason.BRANCH_MISSING, false);
                     }
                 } else {
-                    // Single-path: straightest exit at switches (dual mode uses forcedBranch).
+                    // Single-path: straightest exit at switches (dual mode uses forcedBranch at fork).
                     chosen = pickStraightest(prev, current, outs);
                 }
 
@@ -745,34 +750,62 @@ public final class CreateRtcSignalAccess {
 
     private static JunctionInfo classifyJunction(Object graph, Object boundary, ResolvedEdge start) {
         try {
-            Object connectionsObj = invoke(graph, "getConnectionsFrom", start.toNode);
-            if (!(connectionsObj instanceof Map<?, ?> connections)) {
-                return JunctionInfo.notJunction();
-            }
-            List<Map.Entry<Object, Object>> outs = new ArrayList<>();
-            for (Map.Entry<?, ?> e : connections.entrySet()) {
-                if (e.getKey() != null && !e.getKey().equals(start.fromNode)) {
-                    @SuppressWarnings("unchecked")
-                    Map.Entry<Object, Object> cast = (Map.Entry<Object, Object>) e;
-                    outs.add(cast);
+            // Signal may sit a few blocks before the switch — walk forward looking for a fork.
+            Object prev = start.fromNode;
+            Object current = start.toNode;
+            for (int hop = 0; hop < 4 && current != null; hop++) {
+                Object connectionsObj = invoke(graph, "getConnectionsFrom", current);
+                if (!(connectionsObj instanceof Map<?, ?> connections)) {
+                    return JunctionInfo.notJunction();
                 }
-            }
-            if (outs.size() <= 1) {
-                return JunctionInfo.notJunction();
-            }
-            Map.Entry<Object, Object> main = pickStraightest(start.fromNode, start.toNode, outs);
-            List<Map.Entry<Object, Object>> rest = new ArrayList<>(outs);
-            rest.removeIf(e -> e.getKey().equals(main.getKey()));
-            Map.Entry<Object, Object> diverge = rest.isEmpty() ? null : rest.get(0);
+                List<Map.Entry<Object, Object>> outs = new ArrayList<>();
+                for (Map.Entry<?, ?> e : connections.entrySet()) {
+                    if (e.getKey() != null && !e.getKey().equals(prev)) {
+                        @SuppressWarnings("unchecked")
+                        Map.Entry<Object, Object> cast = (Map.Entry<Object, Object>) e;
+                        outs.add(cast);
+                    }
+                }
+                if (outs.size() > 1) {
+                    Map.Entry<Object, Object> main = pickStraightest(prev, current, outs);
+                    List<Map.Entry<Object, Object>> rest = new ArrayList<>(outs);
+                    rest.removeIf(e -> e.getKey().equals(main.getKey()));
+                    Map.Entry<Object, Object> diverge = rest.isEmpty() ? null : rest.get(0);
 
-            BranchHint mainBranch = toBranch(main);
-            BranchHint divergeBranch = diverge == null ? null : toBranch(diverge);
-            boolean ambiguous = outs.size() > 2;
-            return new JunctionInfo(true, outs.size(), ambiguous, mainBranch, divergeBranch,
-                    groupIds(mainBranch), groupIds(divergeBranch));
+                    BranchHint mainBranch = toBranch(main);
+                    BranchHint divergeBranch = diverge == null ? null : toBranch(diverge);
+                    boolean ambiguous = outs.size() > 2;
+                    return new JunctionInfo(true, outs.size(), ambiguous, mainBranch, divergeBranch,
+                            groupIds(mainBranch), groupIds(divergeBranch));
+                }
+                if (outs.isEmpty()) {
+                    return JunctionInfo.notJunction();
+                }
+                // Single exit — continue toward a possible switch ahead.
+                Map.Entry<Object, Object> only = outs.get(0);
+                prev = current;
+                current = only.getKey();
+            }
+            // No forward fork — still a Create join if either end node has 3+ edges (merge / bi-di).
+            if (nodeDegree(graph, start.fromNode) >= 3 || nodeDegree(graph, start.toNode) >= 3) {
+                return new JunctionInfo(true, 3, false, null, null, Set.of(), Set.of());
+            }
+            return JunctionInfo.notJunction();
         } catch (Throwable t) {
             logError("classifyJunction", t);
             return JunctionInfo.notJunction();
+        }
+    }
+
+    private static int nodeDegree(Object graph, Object node) {
+        if (graph == null || node == null) {
+            return 0;
+        }
+        try {
+            Object connectionsObj = invoke(graph, "getConnectionsFrom", node);
+            return connectionsObj instanceof Map<?, ?> map ? map.size() : 0;
+        } catch (Throwable t) {
+            return 0;
         }
     }
 
