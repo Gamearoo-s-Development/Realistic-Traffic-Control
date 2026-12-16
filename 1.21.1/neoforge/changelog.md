@@ -1,12 +1,7 @@
-**Realistic Traffic Control 5.0.2** — NeoForge 1.21.1
+**Realistic Traffic Control 5.0.3** — NeoForge 1.21.1
 Requires **MC 1.21.1** and **NeoForge**. Create is optional (needed for railroad crossings / RTC-400).
 
-**Added**
-• Traffic light control boxes output comparator signal (15) while yellow or red — e.g. stop a Create train used as a road car at an intersection, or drive other redstone needs
-
-**Fixed**
-• Create crossings only detect trains on the shunt approach (ignores perpendicular / road-car traffic at grade crossings)
-• Safetran Type 3 Bell texture (grey overlay / broken cage faces)
-
-**Known issues**
-• Immersive Railroading is **not** fully working on this build
+**Changed**
+• RTC-400 dual heads: pair Create signals / RTC-400s per head (main + diverge) with the Crossing Relay Tuner
+• Dual mimics paired Create lamps / monitored RTC-400 aspects (Create red on this mast or a paired signal forces stop; monitored RTC can still allow green)
+• Approach singles: Create brass signals  yellow shows green on rtc so the single track stays clear until the dual / switch unless not clear in oposing direction
