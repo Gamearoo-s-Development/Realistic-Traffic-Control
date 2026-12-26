@@ -1,0 +1,48 @@
+{
+  "TranslationProperties": {
+    "Name": "rtc.items.RTC_Type_3_Barrier.name"
+  },
+  "Icon": "Icons/ItemsGenerated/RTC_Type_3_Barrier.png",
+  "Categories": [
+    "RealisticTrafficControl.Roadwork"
+  ],
+  "PlayerAnimationsId": "Block",
+  "MaxStack": 64,
+  "Interactions": {
+    "Primary": "Block_Primary",
+    "Secondary": "Block_Secondary"
+  },
+  "BlockType": {
+    "Material": "Solid",
+    "DrawType": "Model",
+    "Opacity": "Transparent",
+    "CustomModel": "Blocks/RealisticTrafficControl/RTC_Type_3_Barrier/Model.blockymodel",
+    "CustomModelTexture": [
+      {
+        "Texture": "Blocks/RealisticTrafficControl/RTC_Type_3_Barrier/Texture.png",
+        "Weight": 1
+      }
+    ],
+    "HitboxType": "RTC_Type_3_Barrier",
+    "VariantRotation": "NESW",
+    "Flags": {},
+    "Gathering": {
+      "Soft": {
+        "IsWeaponBreakable": false
+      }
+    },
+    "BlockParticleSetId": "Metal",
+    "BlockSoundSetId": "Metal",
+    "PhysicalMaterialId": "Metal",
+    "ParticleColor": "#dbbca2"
+  },
+  "ItemSoundSetId": "ISS_Items_Metal",
+  "Tags": {
+    "Type": [
+      "Furniture"
+    ],
+    "Family": [
+      "RealisticTrafficControl"
+    ]
+  }
+}

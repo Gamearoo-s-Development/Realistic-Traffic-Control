@@ -1,0 +1,33 @@
+{
+  "TranslationProperties": {
+    "Name": "rtc.items.RTC_Wire_Cutter.name",
+    "Description": "rtc.items.RTC_Wire_Cutter.description"
+  },
+  "Icon": "Icons/ItemsGenerated/RTC_Wire_Cutter.png",
+  "Categories": [
+    "RealisticTrafficControl.Tools"
+  ],
+  "Model": "Items/RealisticTrafficControl/RTC_Wire_Cutter/Model.blockymodel",
+  "Texture": "Items/RealisticTrafficControl/RTC_Wire_Cutter/Texture.png",
+  "MaxStack": 1,
+  "Quality": "Common",
+  "PlayerAnimationsId": "Block",
+  "ItemSoundSetId": "ISS_Items_Metal",
+  "Tags": {
+    "Type": [
+      "Tool"
+    ],
+    "Family": [
+      "RealisticTrafficControl"
+    ]
+  },
+  "Interactions": {
+    "Secondary": {
+      "Interactions": [
+        {
+          "Type": "RTC_UseTool"
+        }
+      ]
+    }
+  }
+}

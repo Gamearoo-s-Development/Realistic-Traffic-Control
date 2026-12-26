@@ -1,0 +1,48 @@
+{
+  "TranslationProperties": {
+    "Name": "rtc.items.RTC_Digital_Sign.name"
+  },
+  "Icon": "Icons/ItemsGenerated/RTC_Digital_Sign.png",
+  "Categories": [
+    "RealisticTrafficControl.Signs"
+  ],
+  "PlayerAnimationsId": "Block",
+  "MaxStack": 64,
+  "Interactions": {
+    "Primary": "Block_Primary",
+    "Secondary": "Block_Secondary"
+  },
+  "BlockType": {
+    "Material": "Solid",
+    "DrawType": "Model",
+    "Opacity": "Transparent",
+    "CustomModel": "Blocks/RealisticTrafficControl/RTC_Digital_Sign/Model.blockymodel",
+    "CustomModelTexture": [
+      {
+        "Texture": "Blocks/RealisticTrafficControl/RTC_Digital_Sign/Texture.png",
+        "Weight": 1
+      }
+    ],
+    "HitboxType": "RTC_Digital_Sign",
+    "VariantRotation": "NESW",
+    "Flags": {},
+    "Gathering": {
+      "Soft": {
+        "IsWeaponBreakable": false
+      }
+    },
+    "BlockParticleSetId": "Metal",
+    "BlockSoundSetId": "Metal",
+    "PhysicalMaterialId": "Metal",
+    "ParticleColor": "#3f3f3f"
+  },
+  "ItemSoundSetId": "ISS_Items_Metal",
+  "Tags": {
+    "Type": [
+      "Furniture"
+    ],
+    "Family": [
+      "RealisticTrafficControl"
+    ]
+  }
+}

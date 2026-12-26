@@ -1,0 +1,56 @@
+{
+  "TranslationProperties": {
+    "Name": "rtc.items.RTC_Safetran_Type_1.name"
+  },
+  "Icon": "Icons/ItemsGenerated/RTC_Safetran_Type_1.png",
+  "Categories": [
+    "RealisticTrafficControl.Crossings"
+  ],
+  "PlayerAnimationsId": "Block",
+  "MaxStack": 64,
+  "Interactions": {
+    "Primary": "Block_Primary",
+    "Secondary": "Block_Secondary"
+  },
+  "BlockType": {
+    "Material": "Solid",
+    "DrawType": "Model",
+    "Opacity": "Transparent",
+    "CustomModel": "Blocks/RealisticTrafficControl/RTC_Safetran_Type_1/Model.blockymodel",
+    "CustomModelTexture": [
+      {
+        "Texture": "Blocks/RealisticTrafficControl/RTC_Safetran_Type_1/Texture.png",
+        "Weight": 1
+      }
+    ],
+    "HitboxType": "RTC_Safetran_Type_1",
+    "VariantRotation": "NESW",
+    "Flags": {},
+    "Gathering": {
+      "Soft": {
+        "IsWeaponBreakable": false
+      }
+    },
+    "BlockParticleSetId": "Metal",
+    "BlockSoundSetId": "Metal",
+    "PhysicalMaterialId": "Metal",
+    "ParticleColor": "#b7c8c6",
+    "BlockEntity": {
+      "Components": {
+        "RTC_CrossingDevice": {
+          "Kind": "Bell",
+          "Sound": "SFX_RTC_Safetran_Type_1"
+        }
+      }
+    }
+  },
+  "ItemSoundSetId": "ISS_Items_Metal",
+  "Tags": {
+    "Type": [
+      "Furniture"
+    ],
+    "Family": [
+      "RealisticTrafficControl"
+    ]
+  }
+}

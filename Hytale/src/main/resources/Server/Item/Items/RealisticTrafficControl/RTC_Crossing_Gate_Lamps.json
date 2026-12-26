@@ -1,0 +1,83 @@
+{
+  "TranslationProperties": {
+    "Name": "rtc.items.RTC_Crossing_Gate_Lamps.name"
+  },
+  "Icon": "Icons/ItemsGenerated/RTC_Crossing_Gate_Lamps.png",
+  "Categories": [
+    "RealisticTrafficControl.Crossings"
+  ],
+  "PlayerAnimationsId": "Block",
+  "MaxStack": 64,
+  "Interactions": {
+    "Primary": "Block_Primary",
+    "Secondary": "Block_Secondary"
+  },
+  "BlockType": {
+    "Material": "Solid",
+    "DrawType": "Model",
+    "Opacity": "Transparent",
+    "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Lamps/Model.blockymodel",
+    "CustomModelTexture": [
+      {
+        "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Lamps/Texture.png",
+        "Weight": 1
+      }
+    ],
+    "HitboxType": "RTC_Crossing_Gate_Lamps",
+    "VariantRotation": "NESW",
+    "Flags": {},
+    "Gathering": {
+      "Soft": {
+        "IsWeaponBreakable": false
+      }
+    },
+    "BlockParticleSetId": "Metal",
+    "BlockSoundSetId": "Metal",
+    "PhysicalMaterialId": "Metal",
+    "ParticleColor": "#53504f",
+    "BlockEntity": {
+      "Components": {
+        "RTC_CrossingDevice": {
+          "Kind": "Lamps"
+        }
+      }
+    },
+    "State": {
+      "Definitions": {
+        "Flash1": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Lamps/Model_Flash1.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Lamps/Texture_Flash1.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "Flash2": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Lamps/Model_Flash2.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Lamps/Texture_Flash2.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        }
+      }
+    }
+  },
+  "ItemSoundSetId": "ISS_Items_Metal",
+  "Tags": {
+    "Type": [
+      "Furniture"
+    ],
+    "Family": [
+      "RealisticTrafficControl"
+    ]
+  }
+}

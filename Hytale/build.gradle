@@ -1,0 +1,65 @@
+plugins {
+    id 'java'
+}
+
+version = mod_version
+group = 'com.gamearoosdevelopment.realistictrafficcontrol'
+
+base {
+    archivesName = "${mod_id}-hytale"
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(Integer.parseInt(java_toolchain))
+    }
+}
+
+def hytaleServerJar = file("${hytale_server_dir}/HytaleServer.jar")
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // Provided by the Hytale server at runtime; never shaded.
+    compileOnly files(hytaleServerJar)
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = Integer.parseInt(java_release)
+}
+
+processResources {
+    def props = [
+            mod_group           : mod_group,
+            mod_name            : mod_name,
+            mod_version         : mod_version,
+            mod_description     : mod_description,
+            mod_authors         : mod_authors,
+            mod_website         : mod_website,
+            hytale_server_version: hytale_server_version,
+    ]
+    inputs.properties props
+    filesMatching('manifest.json') {
+        expand props
+    }
+}
+
+tasks.named('compileJava') {
+    doFirst {
+        if (!hytaleServerJar.exists()) {
+            throw new GradleException("HytaleServer.jar not found at ${hytaleServerJar}. Set hytale_server_dir in gradle.properties or pass -Phytale_server_dir=<folder>.")
+        }
+    }
+}
+
+/** Copies the built mod into the local Hytale client's Mods folder for single-player testing. */
+tasks.register('deployMod', Copy) {
+    group = 'hytale'
+    description = 'Builds the mod jar and copies it into %APPDATA%/Hytale/UserData/Mods.'
+    dependsOn tasks.named('jar')
+    from tasks.named('jar')
+    into "${System.getenv('APPDATA')}/Hytale/UserData/Mods"
+}

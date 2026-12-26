@@ -1,0 +1,48 @@
+{
+  "TranslationProperties": {
+    "Name": "rtc.items.RTC_Crossing_Gate_Base.name"
+  },
+  "Icon": "Icons/ItemsGenerated/RTC_Crossing_Gate_Base.png",
+  "Categories": [
+    "RealisticTrafficControl.Crossings"
+  ],
+  "PlayerAnimationsId": "Block",
+  "MaxStack": 64,
+  "Interactions": {
+    "Primary": "Block_Primary",
+    "Secondary": "Block_Secondary"
+  },
+  "BlockType": {
+    "Material": "Solid",
+    "DrawType": "Model",
+    "Opacity": "Transparent",
+    "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Base/Model.blockymodel",
+    "CustomModelTexture": [
+      {
+        "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Base/Texture.png",
+        "Weight": 1
+      }
+    ],
+    "HitboxType": "RTC_Crossing_Gate_Base",
+    "VariantRotation": "NESW",
+    "Flags": {},
+    "Gathering": {
+      "Soft": {
+        "IsWeaponBreakable": false
+      }
+    },
+    "BlockParticleSetId": "Metal",
+    "BlockSoundSetId": "Metal",
+    "PhysicalMaterialId": "Metal",
+    "ParticleColor": "#b2c2c0"
+  },
+  "ItemSoundSetId": "ISS_Items_Metal",
+  "Tags": {
+    "Type": [
+      "Furniture"
+    ],
+    "Family": [
+      "RealisticTrafficControl"
+    ]
+  }
+}

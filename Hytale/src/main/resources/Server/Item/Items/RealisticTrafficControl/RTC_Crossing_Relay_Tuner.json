@@ -1,0 +1,33 @@
+{
+  "TranslationProperties": {
+    "Name": "rtc.items.RTC_Crossing_Relay_Tuner.name",
+    "Description": "rtc.items.RTC_Crossing_Relay_Tuner.description"
+  },
+  "Icon": "Icons/ItemsGenerated/RTC_Crossing_Relay_Tuner.png",
+  "Categories": [
+    "RealisticTrafficControl.Tools"
+  ],
+  "Model": "Items/RealisticTrafficControl/RTC_Crossing_Relay_Tuner/Model.blockymodel",
+  "Texture": "Items/RealisticTrafficControl/RTC_Crossing_Relay_Tuner/Texture.png",
+  "MaxStack": 1,
+  "Quality": "Common",
+  "PlayerAnimationsId": "Block",
+  "ItemSoundSetId": "ISS_Items_Metal",
+  "Tags": {
+    "Type": [
+      "Tool"
+    ],
+    "Family": [
+      "RealisticTrafficControl"
+    ]
+  },
+  "Interactions": {
+    "Secondary": {
+      "Interactions": [
+        {
+          "Type": "RTC_UseTool"
+        }
+      ]
+    }
+  }
+}

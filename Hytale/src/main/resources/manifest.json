@@ -1,0 +1,18 @@
+{
+  "Group": "${mod_group}",
+  "Name": "${mod_name}",
+  "Version": "${mod_version}",
+  "Description": "${mod_description}",
+  "Authors": [
+    {
+      "Name": "${mod_authors}"
+    }
+  ],
+  "Website": "${mod_website}",
+  "Main": "com.gamearoosdevelopment.realistictrafficcontrol.RealisticTrafficControl",
+  "ServerVersion": ">=${hytale_server_version}",
+  "Dependencies": {},
+  "OptionalDependencies": {},
+  "DisabledByDefault": false,
+  "IncludesAssetPack": true
+}

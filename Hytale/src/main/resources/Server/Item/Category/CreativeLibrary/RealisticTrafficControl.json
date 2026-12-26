@@ -1,0 +1,36 @@
+{
+  "Icon": "Icons/ItemCategories/RealisticTrafficControl.png",
+  "Order": 10,
+  "Children": [
+    {
+      "Id": "Traffic_Lights",
+      "Name": "rtc.ui.itemcategory.traffic_lights",
+      "Icon": "Icons/ItemCategories/RealisticTrafficControl_Traffic_Lights.png"
+    },
+    {
+      "Id": "Crossings",
+      "Name": "rtc.ui.itemcategory.crossings",
+      "Icon": "Icons/ItemCategories/RealisticTrafficControl_Crossings.png"
+    },
+    {
+      "Id": "Signs",
+      "Name": "rtc.ui.itemcategory.signs",
+      "Icon": "Icons/ItemCategories/RealisticTrafficControl_Signs.png"
+    },
+    {
+      "Id": "Roadwork",
+      "Name": "rtc.ui.itemcategory.roadwork",
+      "Icon": "Icons/ItemCategories/RealisticTrafficControl_Roadwork.png"
+    },
+    {
+      "Id": "Poles",
+      "Name": "rtc.ui.itemcategory.poles",
+      "Icon": "Icons/ItemCategories/RealisticTrafficControl_Poles.png"
+    },
+    {
+      "Id": "Tools",
+      "Name": "rtc.ui.itemcategory.tools",
+      "Icon": "Icons/ItemCategories/RealisticTrafficControl_Tools.png"
+    }
+  ]
+}

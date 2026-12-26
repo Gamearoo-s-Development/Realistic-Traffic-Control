@@ -1,0 +1,771 @@
+{
+  "traffic_lights": {
+    "RTC_Traffic_Light": {
+      "bulbs": [
+        "Red",
+        "Yellow",
+        "Green"
+      ]
+    },
+    "RTC_Traffic_Light_Hoz": {
+      "bulbs": [
+        "Red",
+        "Yellow",
+        "Green"
+      ]
+    },
+    "RTC_Traffic_Light_1": {
+      "bulbs": [
+        "Yellow"
+      ]
+    },
+    "RTC_Traffic_Light_2": {
+      "bulbs": [
+        "DontCross",
+        "Cross"
+      ]
+    },
+    "RTC_Traffic_Light_2_Hoz": {
+      "bulbs": [
+        "DontCross",
+        "Cross"
+      ]
+    },
+    "RTC_Traffic_Light_4": {
+      "bulbs": [
+        "RedArrowLeft",
+        "YellowArrowLeft",
+        "YellowArrowLeft2",
+        "GreenArrowLeft"
+      ]
+    },
+    "RTC_Traffic_Light_4_Hoz": {
+      "bulbs": [
+        "RedArrowLeft",
+        "YellowArrowLeft",
+        "YellowArrowLeft2",
+        "GreenArrowLeft"
+      ]
+    },
+    "RTC_Traffic_Light_5": {
+      "bulbs": [
+        "Red",
+        "Yellow",
+        "Green",
+        "YellowArrowLeft",
+        "GreenArrowLeft"
+      ]
+    },
+    "RTC_Traffic_Light_5_Hoz": {
+      "bulbs": [
+        "Red",
+        "Yellow",
+        "Green",
+        "YellowArrowLeft",
+        "GreenArrowLeft"
+      ]
+    },
+    "RTC_Traffic_Light_Doghouse": {
+      "bulbs": [
+        "Red",
+        "YellowArrowLeft",
+        "GreenArrowLeft",
+        "Yellow",
+        "Green"
+      ]
+    },
+    "RTC_Traffic_Light_6": {
+      "bulbs": [
+        "Red",
+        "Red",
+        "Yellow",
+        "Green"
+      ]
+    },
+    "RTC_Traffic_Light_7": {
+      "bulbs": [
+        "Red",
+        "Red",
+        "Yellow"
+      ]
+    },
+    "RTC_Traffic_Light_8": {
+      "bulbs": [
+        "Red",
+        "Yellow",
+        "GreenArrowLeft",
+        "GreenArrowRight"
+      ]
+    }
+  },
+  "blocks": {
+    "RTC_Traffic_Light": {
+      "mc": "traffic_light",
+      "states": [
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "L6",
+        "L7",
+        "Covered"
+      ]
+    },
+    "RTC_Traffic_Light_Hoz": {
+      "mc": "traffic_light_hoz",
+      "states": [
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "L6",
+        "L7",
+        "Covered"
+      ]
+    },
+    "RTC_Traffic_Light_1": {
+      "mc": "traffic_light_1",
+      "states": [
+        "L1",
+        "Covered"
+      ]
+    },
+    "RTC_Traffic_Light_2": {
+      "mc": "traffic_light_2",
+      "states": [
+        "L1",
+        "L2",
+        "L3",
+        "Covered"
+      ]
+    },
+    "RTC_Traffic_Light_2_Hoz": {
+      "mc": "traffic_light_2_hoz",
+      "states": [
+        "L1",
+        "L2",
+        "L3",
+        "Covered"
+      ]
+    },
+    "RTC_Traffic_Light_4": {
+      "mc": "traffic_light_4",
+      "states": [
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "L6",
+        "L7",
+        "L8",
+        "L9",
+        "L10",
+        "L11",
+        "L12",
+        "L13",
+        "L14",
+        "L15",
+        "Covered"
+      ]
+    },
+    "RTC_Traffic_Light_4_Hoz": {
+      "mc": "traffic_light_4_hoz",
+      "states": [
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "L6",
+        "L7",
+        "L8",
+        "L9",
+        "L10",
+        "L11",
+        "L12",
+        "L13",
+        "L14",
+        "L15",
+        "Covered"
+      ]
+    },
+    "RTC_Traffic_Light_5": {
+      "mc": "traffic_light_5",
+      "states": [
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "L6",
+        "L7",
+        "L8",
+        "L9",
+        "L10",
+        "L11",
+        "L12",
+        "L13",
+        "L14",
+        "L15",
+        "L16",
+        "L17",
+        "L18",
+        "L19",
+        "L20",
+        "L21",
+        "L22",
+        "L23",
+        "L24",
+        "L25",
+        "L26",
+        "L27",
+        "L28",
+        "L29",
+        "L30",
+        "L31",
+        "Covered"
+      ]
+    },
+    "RTC_Traffic_Light_5_Hoz": {
+      "mc": "traffic_light_5_hoz",
+      "states": [
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "L6",
+        "L7",
+        "L8",
+        "L9",
+        "L10",
+        "L11",
+        "L12",
+        "L13",
+        "L14",
+        "L15",
+        "L16",
+        "L17",
+        "L18",
+        "L19",
+        "L20",
+        "L21",
+        "L22",
+        "L23",
+        "L24",
+        "L25",
+        "L26",
+        "L27",
+        "L28",
+        "L29",
+        "L30",
+        "L31",
+        "Covered"
+      ]
+    },
+    "RTC_Traffic_Light_Doghouse": {
+      "mc": "traffic_light_doghouse",
+      "states": [
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "L6",
+        "L7",
+        "L8",
+        "L9",
+        "L10",
+        "L11",
+        "L12",
+        "L13",
+        "L14",
+        "L15",
+        "L16",
+        "L17",
+        "L18",
+        "L19",
+        "L20",
+        "L21",
+        "L22",
+        "L23",
+        "L24",
+        "L25",
+        "L26",
+        "L27",
+        "L28",
+        "L29",
+        "L30",
+        "L31",
+        "Covered"
+      ]
+    },
+    "RTC_Traffic_Light_6": {
+      "mc": "traffic_light_6",
+      "states": [
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "L6",
+        "L7",
+        "L8",
+        "L9",
+        "L10",
+        "L11",
+        "L12",
+        "L13",
+        "L14",
+        "L15",
+        "Covered"
+      ]
+    },
+    "RTC_Traffic_Light_7": {
+      "mc": "traffic_light_7",
+      "states": [
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "L6",
+        "L7",
+        "Covered"
+      ]
+    },
+    "RTC_Traffic_Light_8": {
+      "mc": "traffic_light_8",
+      "states": [
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "L6",
+        "L7",
+        "L8",
+        "L9",
+        "L10",
+        "L11",
+        "L12",
+        "L13",
+        "L14",
+        "L15",
+        "Covered"
+      ]
+    },
+    "RTC_Traffic_Light_Control_Box": {
+      "mc": "traffic_light_control_box",
+      "states": []
+    },
+    "RTC_Pedestrian_Button": {
+      "mc": "pedestrian_button",
+      "states": []
+    },
+    "RTC_Traffic_Sensor_Left": {
+      "mc": "traffic_sensor_left",
+      "states": []
+    },
+    "RTC_Traffic_Sensor_Straight": {
+      "mc": "traffic_sensor_straight",
+      "states": []
+    },
+    "RTC_Traffic_Sensor_Right": {
+      "mc": "traffic_sensor_right",
+      "states": []
+    },
+    "RTC_Crossing_Relay": {
+      "mc": "crossing_relay_box",
+      "states": []
+    },
+    "RTC_Crossing_Gate_Gate": {
+      "mc": "crossing_gate_gate",
+      "states": [
+        "A0_F1",
+        "A0_F2",
+        "A1_O",
+        "A1_F1",
+        "A1_F2",
+        "A2_O",
+        "A2_F1",
+        "A2_F2",
+        "A3_O",
+        "A3_F1",
+        "A3_F2",
+        "A4_O",
+        "A4_F1",
+        "A4_F2",
+        "A5_O",
+        "A5_F1",
+        "A5_F2",
+        "A6_O",
+        "A6_F1",
+        "A6_F2",
+        "A7_O",
+        "A7_F1",
+        "A7_F2",
+        "A8_O",
+        "A8_F1",
+        "A8_F2",
+        "A9_O",
+        "A9_F1",
+        "A9_F2",
+        "A10_O",
+        "A10_F1",
+        "A10_F2",
+        "A11_O",
+        "A11_F1",
+        "A11_F2",
+        "A12_O",
+        "A12_F1",
+        "A12_F2"
+      ]
+    },
+    "RTC_Crossing_Gate_Lamps": {
+      "mc": "crossing_gate_lamps",
+      "states": [
+        "Flash1",
+        "Flash2"
+      ]
+    },
+    "RTC_Ped_Crossing_Lamps": {
+      "mc": "ped_crossing_lamps",
+      "states": [
+        "Flash1",
+        "Flash2"
+      ]
+    },
+    "RTC_Overhead_Lamps": {
+      "mc": "overhead_lamps",
+      "states": [
+        "Flash1",
+        "Flash2"
+      ]
+    },
+    "RTC_Wig_Wag": {
+      "mc": "wig_wag",
+      "states": [
+        "S0",
+        "S1",
+        "S2",
+        "S3",
+        "S4",
+        "S5",
+        "S6",
+        "S7",
+        "S8",
+        "S9",
+        "S10",
+        "S11",
+        "S12",
+        "S13",
+        "S14"
+      ]
+    },
+    "RTC_Vertical_Wig_Wag": {
+      "mc": "vertical_wig_wag",
+      "states": [
+        "S0",
+        "S1",
+        "S2",
+        "S3",
+        "S4",
+        "S5",
+        "S6",
+        "S7",
+        "S8",
+        "S9",
+        "S10",
+        "S11",
+        "S12",
+        "S13",
+        "S14"
+      ]
+    },
+    "RTC_Wch_Bell": {
+      "mc": "wch_bell",
+      "states": []
+    },
+    "RTC_Wayside_Horn": {
+      "mc": "wayside_horn",
+      "states": []
+    },
+    "RTC_Wch_Mechanical_Bell": {
+      "mc": "wch_mechanical_bell",
+      "states": []
+    },
+    "RTC_Teardrop_Bell": {
+      "mc": "teardrop_bell",
+      "states": []
+    },
+    "RTC_Safetran_Type_1": {
+      "mc": "safetran_type_1",
+      "states": []
+    },
+    "RTC_Safetran_Type_3": {
+      "mc": "safetran_type_3",
+      "states": []
+    },
+    "RTC_Safetran_Mechanical": {
+      "mc": "safetran_mechanical",
+      "states": []
+    },
+    "RTC_Crossing_Gate_Base": {
+      "mc": "crossing_gate_base",
+      "states": []
+    },
+    "RTC_Crossing_Gate_Pole": {
+      "mc": "crossing_gate_pole",
+      "states": []
+    },
+    "RTC_Crossing_Gate_Crossbuck": {
+      "mc": "crossing_gate_crossbuck",
+      "states": []
+    },
+    "RTC_Overhead": {
+      "mc": "overhead",
+      "states": []
+    },
+    "RTC_Overhead_Pole": {
+      "mc": "overhead_pole",
+      "states": []
+    },
+    "RTC_Overhead_Crossbuck": {
+      "mc": "overhead_crossbuck",
+      "states": []
+    },
+    "RTC_Quiet_Zone_Signal": {
+      "mc": "quiet_zone_signal",
+      "states": []
+    },
+    "RTC_Gate_Guard": {
+      "mc": "gate_guard",
+      "states": []
+    },
+    "RTC_Shunt_Island": {
+      "mc": "shunt_island",
+      "states": []
+    },
+    "RTC_Shunt_Border": {
+      "mc": "shunt_border",
+      "states": []
+    },
+    "RTC_Rtc_400": {
+      "mc": "rtc_400",
+      "states": []
+    },
+    "RTC_Warn_Signal": {
+      "mc": "warn_signal",
+      "states": []
+    },
+    "RTC_Redstone_Sensor": {
+      "mc": "redstone_sensor",
+      "states": []
+    },
+    "RTC_Sign": {
+      "mc": "sign",
+      "states": []
+    },
+    "RTC_Digital_Sign": {
+      "mc": "digital_sign",
+      "states": []
+    },
+    "RTC_Digital_Sign_Controller": {
+      "mc": "digital_sign_controller",
+      "states": []
+    },
+    "RTC_Message_Board": {
+      "mc": "message_board",
+      "states": []
+    },
+    "RTC_Street_Sign": {
+      "mc": "street_sign",
+      "states": []
+    },
+    "RTC_Cone": {
+      "mc": "cone",
+      "states": []
+    },
+    "RTC_Channelizer": {
+      "mc": "channelizer",
+      "states": []
+    },
+    "RTC_Drum": {
+      "mc": "drum",
+      "states": []
+    },
+    "RTC_Type_3_Barrier": {
+      "mc": "type_3_barrier",
+      "states": []
+    },
+    "RTC_Type_3_Barrier_Right": {
+      "mc": "type_3_barrier_right",
+      "states": []
+    },
+    "RTC_Traffic_Rail": {
+      "mc": "traffic_rail",
+      "states": []
+    },
+    "RTC_Generator": {
+      "mc": "generator",
+      "states": []
+    },
+    "RTC_Street_Light_Single": {
+      "mc": "street_light_single",
+      "states": [
+        "On"
+      ]
+    },
+    "RTC_Street_Light_Double": {
+      "mc": "street_light_double",
+      "states": [
+        "On"
+      ]
+    },
+    "RTC_Concrete_Barrier": {
+      "mc": "concrete_barrier",
+      "states": []
+    },
+    "RTC_Concrete_Barrier_Orange": {
+      "mc": "concrete_barrier",
+      "states": []
+    },
+    "RTC_Concrete_Barrier_Magenta": {
+      "mc": "concrete_barrier",
+      "states": []
+    },
+    "RTC_Concrete_Barrier_LightBlue": {
+      "mc": "concrete_barrier",
+      "states": []
+    },
+    "RTC_Concrete_Barrier_Yellow": {
+      "mc": "concrete_barrier",
+      "states": []
+    },
+    "RTC_Concrete_Barrier_Lime": {
+      "mc": "concrete_barrier",
+      "states": []
+    },
+    "RTC_Concrete_Barrier_Pink": {
+      "mc": "concrete_barrier",
+      "states": []
+    },
+    "RTC_Concrete_Barrier_Gray": {
+      "mc": "concrete_barrier",
+      "states": []
+    },
+    "RTC_Concrete_Barrier_LightGray": {
+      "mc": "concrete_barrier",
+      "states": []
+    },
+    "RTC_Concrete_Barrier_Cyan": {
+      "mc": "concrete_barrier",
+      "states": []
+    },
+    "RTC_Concrete_Barrier_Purple": {
+      "mc": "concrete_barrier",
+      "states": []
+    },
+    "RTC_Concrete_Barrier_Blue": {
+      "mc": "concrete_barrier",
+      "states": []
+    },
+    "RTC_Concrete_Barrier_Brown": {
+      "mc": "concrete_barrier",
+      "states": []
+    },
+    "RTC_Concrete_Barrier_Green": {
+      "mc": "concrete_barrier",
+      "states": []
+    },
+    "RTC_Concrete_Barrier_Red": {
+      "mc": "concrete_barrier",
+      "states": []
+    },
+    "RTC_Concrete_Barrier_Black": {
+      "mc": "concrete_barrier",
+      "states": []
+    },
+    "RTC_Pole": {
+      "mc": "pole",
+      "states": []
+    },
+    "RTC_Wood_Pole": {
+      "mc": "wood_pole",
+      "states": []
+    },
+    "RTC_Plus_Pole": {
+      "mc": "plus_pole",
+      "states": []
+    },
+    "RTC_T_Pole": {
+      "mc": "t_pole",
+      "states": []
+    },
+    "RTC_D_Pole": {
+      "mc": "d_pole",
+      "states": []
+    },
+    "RTC_Dh_Pole": {
+      "mc": "dh_pole",
+      "states": []
+    },
+    "RTC_C_Pole": {
+      "mc": "c_pole",
+      "states": []
+    },
+    "RTC_Ch_Pole": {
+      "mc": "ch_pole",
+      "states": []
+    },
+    "RTC_H_Pole": {
+      "mc": "h_pole",
+      "states": []
+    },
+    "RTC_U_T_Pole": {
+      "mc": "u_t_pole",
+      "states": []
+    },
+    "RTC_Tag": {
+      "mc": "tag",
+      "states": []
+    },
+    "RTC_Horizontal_Pole": {
+      "mc": "horizontal_pole",
+      "states": []
+    },
+    "RTC_Pole_Base": {
+      "mc": "pole_base",
+      "states": []
+    },
+    "RTC_Stand": {
+      "mc": "stand",
+      "states": []
+    },
+    "RTC_Wire_Anchor": {
+      "mc": "wire_anchor",
+      "states": []
+    }
+  },
+  "bulb_textures": [
+    "Cross",
+    "DontCross",
+    "Green",
+    "GreenArrowLeft",
+    "GreenArrowRight",
+    "Red",
+    "RedArrowLeft",
+    "RedArrowRight",
+    "StraightGreen",
+    "StraightRed",
+    "StraightYellow",
+    "Yellow",
+    "YellowArrowLeft",
+    "YellowArrowLeft2",
+    "YellowArrowRight"
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "TranslationProperties": {
+    "Name": "rtc.items.RTC_Traffic_Sensor_Left.name"
+  },
+  "Icon": "Icons/ItemsGenerated/RTC_Traffic_Sensor_Left.png",
+  "Categories": [
+    "RealisticTrafficControl.Traffic_Lights"
+  ],
+  "PlayerAnimationsId": "Block",
+  "MaxStack": 64,
+  "Interactions": {
+    "Primary": "Block_Primary",
+    "Secondary": "Block_Secondary"
+  },
+  "BlockType": {
+    "Material": "Solid",
+    "DrawType": "Model",
+    "Opacity": "Transparent",
+    "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Sensor_Left/Model.blockymodel",
+    "CustomModelTexture": [
+      {
+        "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Sensor_Left/Texture.png",
+        "Weight": 1
+      }
+    ],
+    "HitboxType": "RTC_Traffic_Sensor_Left",
+    "VariantRotation": "NESW",
+    "Flags": {},
+    "Gathering": {
+      "Soft": {
+        "IsWeaponBreakable": false
+      }
+    },
+    "BlockParticleSetId": "Metal",
+    "BlockSoundSetId": "Metal",
+    "PhysicalMaterialId": "Metal",
+    "ParticleColor": "#5d5d5d",
+    "BlockEntity": {
+      "Components": {
+        "RTC_TrafficSensor": {
+          "Kind": "Left"
+        }
+      }
+    }
+  },
+  "ItemSoundSetId": "ISS_Items_Metal",
+  "Tags": {
+    "Type": [
+      "Furniture"
+    ],
+    "Family": [
+      "RealisticTrafficControl"
+    ]
+  }
+}

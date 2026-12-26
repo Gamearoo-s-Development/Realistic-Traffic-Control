@@ -1,0 +1,19 @@
+# gradle
+.gradle/
+build/
+
+# idea / eclipse / vscode
+.idea/
+*.iml
+out/
+bin/
+.settings/
+.classpath
+.project
+.vscode/
+
+# local Hytale test server
+run/
+
+# converter scratch
+tools/__pycache__/

@@ -1,0 +1,33 @@
+{
+  "TranslationProperties": {
+    "Name": "rtc.items.RTC_Screwdriver.name",
+    "Description": "rtc.items.RTC_Screwdriver.description"
+  },
+  "Icon": "Icons/ItemsGenerated/RTC_Screwdriver.png",
+  "Categories": [
+    "RealisticTrafficControl.Tools"
+  ],
+  "Model": "Items/RealisticTrafficControl/RTC_Screwdriver/Model.blockymodel",
+  "Texture": "Items/RealisticTrafficControl/RTC_Screwdriver/Texture.png",
+  "MaxStack": 1,
+  "Quality": "Common",
+  "PlayerAnimationsId": "Block",
+  "ItemSoundSetId": "ISS_Items_Metal",
+  "Tags": {
+    "Type": [
+      "Tool"
+    ],
+    "Family": [
+      "RealisticTrafficControl"
+    ]
+  },
+  "Interactions": {
+    "Secondary": {
+      "Interactions": [
+        {
+          "Type": "RTC_UseTool"
+        }
+      ]
+    }
+  }
+}

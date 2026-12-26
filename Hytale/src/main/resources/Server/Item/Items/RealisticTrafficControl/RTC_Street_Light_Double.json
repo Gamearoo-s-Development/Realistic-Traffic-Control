@@ -1,0 +1,63 @@
+{
+  "TranslationProperties": {
+    "Name": "rtc.items.RTC_Street_Light_Double.name"
+  },
+  "Icon": "Icons/ItemsGenerated/RTC_Street_Light_Double.png",
+  "Categories": [
+    "RealisticTrafficControl.Roadwork"
+  ],
+  "PlayerAnimationsId": "Block",
+  "MaxStack": 64,
+  "Interactions": {
+    "Primary": "Block_Primary",
+    "Secondary": "Block_Secondary"
+  },
+  "BlockType": {
+    "Material": "Solid",
+    "DrawType": "Model",
+    "Opacity": "Transparent",
+    "CustomModel": "Blocks/RealisticTrafficControl/RTC_Street_Light_Double/Model.blockymodel",
+    "CustomModelTexture": [
+      {
+        "Texture": "Blocks/RealisticTrafficControl/RTC_Street_Light_Double/Texture.png",
+        "Weight": 1
+      }
+    ],
+    "HitboxType": "RTC_Street_Light_Double",
+    "VariantRotation": "NESW",
+    "Flags": {},
+    "Gathering": {
+      "Soft": {
+        "IsWeaponBreakable": false
+      }
+    },
+    "BlockParticleSetId": "Stone",
+    "BlockSoundSetId": "Stone",
+    "PhysicalMaterialId": "Stone",
+    "ParticleColor": "#abb9a9",
+    "BlockEntity": {
+      "Components": {
+        "RTC_StreetLight": {}
+      }
+    },
+    "State": {
+      "Definitions": {
+        "On": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Street_Light_Double/Model_On.blockymodel",
+          "Light": {
+            "Color": "#fd9"
+          }
+        }
+      }
+    }
+  },
+  "ItemSoundSetId": "ISS_Blocks_Stone",
+  "Tags": {
+    "Type": [
+      "Furniture"
+    ],
+    "Family": [
+      "RealisticTrafficControl"
+    ]
+  }
+}

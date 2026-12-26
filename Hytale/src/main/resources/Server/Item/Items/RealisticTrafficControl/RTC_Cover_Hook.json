@@ -1,0 +1,33 @@
+{
+  "TranslationProperties": {
+    "Name": "rtc.items.RTC_Cover_Hook.name",
+    "Description": "rtc.items.RTC_Cover_Hook.description"
+  },
+  "Icon": "Icons/ItemsGenerated/RTC_Cover_Hook.png",
+  "Categories": [
+    "RealisticTrafficControl.Tools"
+  ],
+  "Model": "Items/RealisticTrafficControl/RTC_Cover_Hook/Model.blockymodel",
+  "Texture": "Items/RealisticTrafficControl/RTC_Cover_Hook/Texture.png",
+  "MaxStack": 1,
+  "Quality": "Common",
+  "PlayerAnimationsId": "Block",
+  "ItemSoundSetId": "ISS_Items_Metal",
+  "Tags": {
+    "Type": [
+      "Tool"
+    ],
+    "Family": [
+      "RealisticTrafficControl"
+    ]
+  },
+  "Interactions": {
+    "Secondary": {
+      "Interactions": [
+        {
+          "Type": "RTC_UseTool"
+        }
+      ]
+    }
+  }
+}

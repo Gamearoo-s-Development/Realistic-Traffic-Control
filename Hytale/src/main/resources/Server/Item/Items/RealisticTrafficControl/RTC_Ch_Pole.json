@@ -1,0 +1,47 @@
+{
+  "TranslationProperties": {
+    "Name": "rtc.items.RTC_Ch_Pole.name"
+  },
+  "Icon": "Icons/ItemsGenerated/RTC_Ch_Pole.png",
+  "Categories": [
+    "RealisticTrafficControl.Poles"
+  ],
+  "PlayerAnimationsId": "Block",
+  "MaxStack": 64,
+  "Interactions": {
+    "Primary": "Block_Primary",
+    "Secondary": "Block_Secondary"
+  },
+  "BlockType": {
+    "Material": "Solid",
+    "DrawType": "Model",
+    "Opacity": "Transparent",
+    "CustomModel": "Blocks/RealisticTrafficControl/RTC_Ch_Pole/Model.blockymodel",
+    "CustomModelTexture": [
+      {
+        "Texture": "Blocks/RealisticTrafficControl/RTC_Ch_Pole/Texture.png",
+        "Weight": 1
+      }
+    ],
+    "HitboxType": "RTC_Ch_Pole",
+    "Flags": {},
+    "Gathering": {
+      "Soft": {
+        "IsWeaponBreakable": false
+      }
+    },
+    "BlockParticleSetId": "Metal",
+    "BlockSoundSetId": "Metal",
+    "PhysicalMaterialId": "Metal",
+    "ParticleColor": "#b7c8c6"
+  },
+  "ItemSoundSetId": "ISS_Items_Metal",
+  "Tags": {
+    "Type": [
+      "Furniture"
+    ],
+    "Family": [
+      "RealisticTrafficControl"
+    ]
+  }
+}

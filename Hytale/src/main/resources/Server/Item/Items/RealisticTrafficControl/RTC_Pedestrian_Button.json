@@ -1,0 +1,63 @@
+{
+  "TranslationProperties": {
+    "Name": "rtc.items.RTC_Pedestrian_Button.name"
+  },
+  "Icon": "Icons/ItemsGenerated/RTC_Pedestrian_Button.png",
+  "Categories": [
+    "RealisticTrafficControl.Traffic_Lights"
+  ],
+  "PlayerAnimationsId": "Block",
+  "MaxStack": 64,
+  "Interactions": {
+    "Primary": "Block_Primary",
+    "Secondary": "Block_Secondary"
+  },
+  "BlockType": {
+    "Material": "Solid",
+    "DrawType": "Model",
+    "Opacity": "Transparent",
+    "CustomModel": "Blocks/RealisticTrafficControl/RTC_Pedestrian_Button/Model.blockymodel",
+    "CustomModelTexture": [
+      {
+        "Texture": "Blocks/RealisticTrafficControl/RTC_Pedestrian_Button/Texture.png",
+        "Weight": 1
+      }
+    ],
+    "HitboxType": "RTC_Pedestrian_Button",
+    "VariantRotation": "NESW",
+    "Flags": {},
+    "Gathering": {
+      "Soft": {
+        "IsWeaponBreakable": false
+      }
+    },
+    "BlockParticleSetId": "Metal",
+    "BlockSoundSetId": "Metal",
+    "PhysicalMaterialId": "Metal",
+    "ParticleColor": "#c1cfc6",
+    "Interactions": {
+      "Use": {
+        "Interactions": [
+          {
+            "Type": "RTC_UseBlock"
+          }
+        ]
+      }
+    },
+    "InteractionHint": "rtc.interactionHints.press",
+    "BlockEntity": {
+      "Components": {
+        "RTC_PedestrianButton": {}
+      }
+    }
+  },
+  "ItemSoundSetId": "ISS_Items_Metal",
+  "Tags": {
+    "Type": [
+      "Furniture"
+    ],
+    "Family": [
+      "RealisticTrafficControl"
+    ]
+  }
+}

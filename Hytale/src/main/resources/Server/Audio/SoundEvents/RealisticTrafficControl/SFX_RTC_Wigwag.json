@@ -1,0 +1,13 @@
+{
+  "AudioCategory": "AudioCat_SFX",
+  "Layers": [
+    {
+      "Files": [
+        "Sounds/RealisticTrafficControl/wig_wag.ogg"
+      ]
+    }
+  ],
+  "Volume": 0,
+  "MaxInstance": 8,
+  "Parent": "SFX_Attn_Moderate"
+}

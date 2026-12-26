@@ -1,0 +1,256 @@
+{
+  "TranslationProperties": {
+    "Name": "rtc.items.RTC_Traffic_Light_8.name"
+  },
+  "Icon": "Icons/ItemsGenerated/RTC_Traffic_Light_8.png",
+  "Categories": [
+    "RealisticTrafficControl.Traffic_Lights"
+  ],
+  "PlayerAnimationsId": "Block",
+  "MaxStack": 64,
+  "Interactions": {
+    "Primary": "Block_Primary",
+    "Secondary": "Block_Secondary"
+  },
+  "BlockType": {
+    "Material": "Solid",
+    "DrawType": "Model",
+    "Opacity": "Transparent",
+    "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Model.blockymodel",
+    "CustomModelTexture": [
+      {
+        "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Texture.png",
+        "Weight": 1
+      }
+    ],
+    "HitboxType": "RTC_Traffic_Light_8",
+    "VariantRotation": "NESW",
+    "Flags": {},
+    "Gathering": {
+      "Soft": {
+        "IsWeaponBreakable": false
+      }
+    },
+    "BlockParticleSetId": "Metal",
+    "BlockSoundSetId": "Metal",
+    "PhysicalMaterialId": "Metal",
+    "ParticleColor": "#404003",
+    "Interactions": {
+      "Use": {
+        "Interactions": [
+          {
+            "Type": "RTC_UseBlock"
+          }
+        ]
+      }
+    },
+    "InteractionHint": "rtc.interactionHints.configure",
+    "BlockEntity": {
+      "Components": {
+        "RTC_TrafficLight": {}
+      }
+    },
+    "State": {
+      "Definitions": {
+        "L1": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Model_L1.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Texture_L1.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "L2": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Model_L2.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Texture_L2.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a71"
+          }
+        },
+        "L3": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Model_L3.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Texture_L3.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "L4": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Model_L4.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Texture_L4.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#1a5"
+          }
+        },
+        "L5": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Model_L5.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Texture_L5.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "L6": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Model_L6.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Texture_L6.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a71"
+          }
+        },
+        "L7": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Model_L7.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Texture_L7.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "L8": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Model_L8.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Texture_L8.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#1a5"
+          }
+        },
+        "L9": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Model_L9.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Texture_L9.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "L10": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Model_L10.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Texture_L10.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a71"
+          }
+        },
+        "L11": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Model_L11.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Texture_L11.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "L12": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Model_L12.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Texture_L12.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#1a5"
+          }
+        },
+        "L13": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Model_L13.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Texture_L13.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "L14": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Model_L14.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Texture_L14.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a71"
+          }
+        },
+        "L15": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Model_L15.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Texture_L15.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "Covered": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Model_Covered.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_8/Texture_Covered.png",
+              "Weight": 1
+            }
+          ]
+        }
+      }
+    }
+  },
+  "ItemSoundSetId": "ISS_Items_Metal",
+  "Tags": {
+    "Type": [
+      "Furniture"
+    ],
+    "Family": [
+      "RealisticTrafficControl"
+    ]
+  }
+}

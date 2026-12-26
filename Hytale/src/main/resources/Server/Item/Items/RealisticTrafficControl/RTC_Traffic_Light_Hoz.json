@@ -1,0 +1,160 @@
+{
+  "TranslationProperties": {
+    "Name": "rtc.items.RTC_Traffic_Light_Hoz.name"
+  },
+  "Icon": "Icons/ItemsGenerated/RTC_Traffic_Light_Hoz.png",
+  "Categories": [
+    "RealisticTrafficControl.Traffic_Lights"
+  ],
+  "PlayerAnimationsId": "Block",
+  "MaxStack": 64,
+  "Interactions": {
+    "Primary": "Block_Primary",
+    "Secondary": "Block_Secondary"
+  },
+  "BlockType": {
+    "Material": "Solid",
+    "DrawType": "Model",
+    "Opacity": "Transparent",
+    "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_Hoz/Model.blockymodel",
+    "CustomModelTexture": [
+      {
+        "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_Hoz/Texture.png",
+        "Weight": 1
+      }
+    ],
+    "HitboxType": "RTC_Traffic_Light_Hoz",
+    "VariantRotation": "NESW",
+    "Flags": {},
+    "Gathering": {
+      "Soft": {
+        "IsWeaponBreakable": false
+      }
+    },
+    "BlockParticleSetId": "Metal",
+    "BlockSoundSetId": "Metal",
+    "PhysicalMaterialId": "Metal",
+    "ParticleColor": "#404003",
+    "Interactions": {
+      "Use": {
+        "Interactions": [
+          {
+            "Type": "RTC_UseBlock"
+          }
+        ]
+      }
+    },
+    "InteractionHint": "rtc.interactionHints.configure",
+    "BlockEntity": {
+      "Components": {
+        "RTC_TrafficLight": {}
+      }
+    },
+    "State": {
+      "Definitions": {
+        "L1": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_Hoz/Model_L1.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_Hoz/Texture_L1.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "L2": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_Hoz/Model_L2.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_Hoz/Texture_L2.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a71"
+          }
+        },
+        "L3": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_Hoz/Model_L3.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_Hoz/Texture_L3.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "L4": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_Hoz/Model_L4.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_Hoz/Texture_L4.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#1a5"
+          }
+        },
+        "L5": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_Hoz/Model_L5.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_Hoz/Texture_L5.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "L6": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_Hoz/Model_L6.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_Hoz/Texture_L6.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a71"
+          }
+        },
+        "L7": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_Hoz/Model_L7.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_Hoz/Texture_L7.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "Covered": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_Hoz/Model_Covered.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Traffic_Light_Hoz/Texture_Covered.png",
+              "Weight": 1
+            }
+          ]
+        }
+      }
+    }
+  },
+  "ItemSoundSetId": "ISS_Items_Metal",
+  "Tags": {
+    "Type": [
+      "Furniture"
+    ],
+    "Family": [
+      "RealisticTrafficControl"
+    ]
+  }
+}

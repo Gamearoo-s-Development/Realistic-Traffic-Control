@@ -1,0 +1,407 @@
+{
+  "TranslationProperties": {
+    "Name": "rtc.items.RTC_Crossing_Gate_Gate.name"
+  },
+  "Icon": "Icons/ItemsGenerated/RTC_Crossing_Gate_Gate.png",
+  "Categories": [
+    "RealisticTrafficControl.Crossings"
+  ],
+  "PlayerAnimationsId": "Block",
+  "MaxStack": 64,
+  "Interactions": {
+    "Primary": "Block_Primary",
+    "Secondary": "Block_Secondary"
+  },
+  "BlockType": {
+    "Material": "Solid",
+    "DrawType": "Model",
+    "Opacity": "Transparent",
+    "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model.blockymodel",
+    "CustomModelTexture": [
+      {
+        "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture.png",
+        "Weight": 1
+      }
+    ],
+    "HitboxType": "RTC_Crossing_Gate_Gate",
+    "VariantRotation": "NESW",
+    "Flags": {},
+    "Gathering": {
+      "Soft": {
+        "IsWeaponBreakable": false
+      }
+    },
+    "BlockParticleSetId": "Metal",
+    "BlockSoundSetId": "Metal",
+    "PhysicalMaterialId": "Metal",
+    "ParticleColor": "#cac1bf",
+    "BlockEntity": {
+      "Components": {
+        "RTC_CrossingDevice": {
+          "Kind": "Gate"
+        }
+      }
+    },
+    "State": {
+      "Definitions": {
+        "A0_F1": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A0_F1.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F1.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A0_F2": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A0_F2.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F2.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A1_O": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A1_O.blockymodel"
+        },
+        "A1_F1": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A1_F1.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F1.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A1_F2": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A1_F2.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F2.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A2_O": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A2_O.blockymodel"
+        },
+        "A2_F1": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A2_F1.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F1.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A2_F2": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A2_F2.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F2.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A3_O": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A3_O.blockymodel"
+        },
+        "A3_F1": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A3_F1.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F1.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A3_F2": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A3_F2.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F2.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A4_O": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A4_O.blockymodel"
+        },
+        "A4_F1": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A4_F1.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F1.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A4_F2": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A4_F2.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F2.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A5_O": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A5_O.blockymodel"
+        },
+        "A5_F1": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A5_F1.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F1.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A5_F2": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A5_F2.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F2.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A6_O": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A6_O.blockymodel"
+        },
+        "A6_F1": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A6_F1.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F1.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A6_F2": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A6_F2.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F2.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A7_O": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A7_O.blockymodel"
+        },
+        "A7_F1": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A7_F1.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F1.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A7_F2": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A7_F2.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F2.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A8_O": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A8_O.blockymodel"
+        },
+        "A8_F1": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A8_F1.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F1.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A8_F2": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A8_F2.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F2.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A9_O": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A9_O.blockymodel"
+        },
+        "A9_F1": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A9_F1.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F1.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A9_F2": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A9_F2.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F2.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A10_O": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A10_O.blockymodel"
+        },
+        "A10_F1": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A10_F1.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F1.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A10_F2": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A10_F2.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F2.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A11_O": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A11_O.blockymodel"
+        },
+        "A11_F1": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A11_F1.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F1.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A11_F2": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A11_F2.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F2.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A12_O": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A12_O.blockymodel"
+        },
+        "A12_F1": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A12_F1.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F1.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        },
+        "A12_F2": {
+          "CustomModel": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Model_A12_F2.blockymodel",
+          "CustomModelTexture": [
+            {
+              "Texture": "Blocks/RealisticTrafficControl/RTC_Crossing_Gate_Gate/Texture_A0_F2.png",
+              "Weight": 1
+            }
+          ],
+          "Light": {
+            "Color": "#a11"
+          }
+        }
+      }
+    }
+  },
+  "ItemSoundSetId": "ISS_Items_Metal",
+  "Tags": {
+    "Type": [
+      "Furniture"
+    ],
+    "Family": [
+      "RealisticTrafficControl"
+    ]
+  }
+}
