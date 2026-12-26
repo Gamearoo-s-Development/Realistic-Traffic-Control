@@ -44,5 +44,24 @@
     "Family": [
       "RealisticTrafficControl"
     ]
+  },
+  "Recipe": {
+    "TimeSeconds": 1,
+    "KnowledgeRequired": false,
+    "Input": [
+      {
+        "ItemId": "RTC_Type_3_Barrier",
+        "Quantity": 1
+      }
+    ],
+    "BenchRequirement": [
+      {
+        "Id": "RTC_Trafficbench",
+        "Type": "Crafting",
+        "Categories": [
+          "RTC_Roadwork"
+        ]
+      }
+    ]
   }
 }

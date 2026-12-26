@@ -52,5 +52,24 @@
     "Family": [
       "RealisticTrafficControl"
     ]
+  },
+  "Recipe": {
+    "TimeSeconds": 1,
+    "KnowledgeRequired": false,
+    "Input": [
+      {
+        "ItemId": "RTC_Safetran_Type_3",
+        "Quantity": 1
+      }
+    ],
+    "BenchRequirement": [
+      {
+        "Id": "RTC_Trafficbench",
+        "Type": "Crafting",
+        "Categories": [
+          "RTC_Crossings"
+        ]
+      }
+    ]
   }
 }

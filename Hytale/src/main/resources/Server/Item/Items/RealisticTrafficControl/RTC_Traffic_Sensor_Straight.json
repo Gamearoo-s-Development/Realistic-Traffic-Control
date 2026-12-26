@@ -51,5 +51,28 @@
     "Family": [
       "RealisticTrafficControl"
     ]
+  },
+  "Recipe": {
+    "TimeSeconds": 1,
+    "KnowledgeRequired": false,
+    "Input": [
+      {
+        "ResourceTypeId": "Rock",
+        "Quantity": 7
+      },
+      {
+        "ItemId": "Ingredient_Bar_Copper",
+        "Quantity": 4
+      }
+    ],
+    "BenchRequirement": [
+      {
+        "Id": "RTC_Trafficbench",
+        "Type": "Crafting",
+        "Categories": [
+          "RTC_Traffic_Lights"
+        ]
+      }
+    ]
   }
 }

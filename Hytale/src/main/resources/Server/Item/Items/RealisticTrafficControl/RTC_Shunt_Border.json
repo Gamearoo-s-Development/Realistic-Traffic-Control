@@ -51,5 +51,36 @@
     "Family": [
       "RealisticTrafficControl"
     ]
+  },
+  "Recipe": {
+    "TimeSeconds": 1,
+    "KnowledgeRequired": false,
+    "Input": [
+      {
+        "ResourceTypeId": "Rock",
+        "Quantity": 1
+      },
+      {
+        "ItemId": "Ingredient_Bar_Copper",
+        "Quantity": 1
+      },
+      {
+        "ItemId": "Plant_Petals_Orange",
+        "Quantity": 1
+      },
+      {
+        "ItemId": "Soil_Clay",
+        "Quantity": 1
+      }
+    ],
+    "BenchRequirement": [
+      {
+        "Id": "RTC_Trafficbench",
+        "Type": "Crafting",
+        "Categories": [
+          "RTC_Crossings"
+        ]
+      }
+    ]
   }
 }

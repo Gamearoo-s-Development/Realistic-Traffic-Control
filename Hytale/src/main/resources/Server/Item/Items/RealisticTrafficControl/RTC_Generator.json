@@ -44,5 +44,40 @@
     "Family": [
       "RealisticTrafficControl"
     ]
+  },
+  "Recipe": {
+    "TimeSeconds": 1,
+    "KnowledgeRequired": false,
+    "Input": [
+      {
+        "ItemId": "Cloth_Block_Wool_Gray",
+        "Quantity": 2
+      },
+      {
+        "ItemId": "Ingredient_Bar_Copper",
+        "Quantity": 1
+      },
+      {
+        "ItemId": "Ingredient_Bar_Iron",
+        "Quantity": 3
+      },
+      {
+        "ItemId": "Plant_Petals_Orange",
+        "Quantity": 1
+      },
+      {
+        "ItemId": "Plant_Petals_Red",
+        "Quantity": 2
+      }
+    ],
+    "BenchRequirement": [
+      {
+        "Id": "RTC_Trafficbench",
+        "Type": "Crafting",
+        "Categories": [
+          "RTC_Roadwork"
+        ]
+      }
+    ]
   }
 }

@@ -1,0 +1,139 @@
+{
+  "TranslationProperties": {
+    "Name": "rtc.items.RTC_Traffic_Workbench.name",
+    "Description": "rtc.items.RTC_Traffic_Workbench.description"
+  },
+  "Icon": "Icons/ItemsGenerated/RTC_Traffic_Workbench.png",
+  "Categories": [
+    "RealisticTrafficControl.Tools"
+  ],
+  "Recipe": {
+    "TimeSeconds": 3,
+    "Input": [
+      {
+        "ResourceTypeId": "Wood_Trunk",
+        "Quantity": 6
+      },
+      {
+        "ResourceTypeId": "Rock",
+        "Quantity": 4
+      },
+      {
+        "ItemId": "Ingredient_Bar_Iron",
+        "Quantity": 4
+      },
+      {
+        "ItemId": "Ingredient_Bar_Copper",
+        "Quantity": 4
+      }
+    ],
+    "BenchRequirement": [
+      {
+        "Id": "Workbench",
+        "Type": "Crafting",
+        "Categories": [
+          "Workbench_Crafting"
+        ]
+      }
+    ]
+  },
+  "PlayerAnimationsId": "Block",
+  "Tags": {
+    "Type": [
+      "Bench"
+    ],
+    "Family": [
+      "RealisticTrafficControl"
+    ]
+  },
+  "MaxStack": 1,
+  "ItemLevel": 1,
+  "ItemSoundSetId": "ISS_Blocks_Wood",
+  "BlockType": {
+    "Material": "Solid",
+    "DrawType": "Model",
+    "Opacity": "Transparent",
+    "CustomModel": "Blocks/Benches/Workbench.blockymodel",
+    "CustomModelTexture": [
+      {
+        "Texture": "Blocks/Benches/Workbench_Texture.png",
+        "Weight": 1
+      }
+    ],
+    "HitboxType": "Bench_Workbench",
+    "VariantRotation": "NESW",
+    "Bench": {
+      "Type": "Crafting",
+      "Categories": [
+        {
+          "Id": "RTC_Traffic_Lights",
+          "Icon": "Icons/CraftingCategories/RealisticTrafficControl/Traffic_Lights.png",
+          "Name": "rtc.benchCategories.traffic_lights"
+        },
+        {
+          "Id": "RTC_Crossings",
+          "Icon": "Icons/CraftingCategories/RealisticTrafficControl/Crossings.png",
+          "Name": "rtc.benchCategories.crossings"
+        },
+        {
+          "Id": "RTC_Signs",
+          "Icon": "Icons/CraftingCategories/RealisticTrafficControl/Signs.png",
+          "Name": "rtc.benchCategories.signs"
+        },
+        {
+          "Id": "RTC_Roadwork",
+          "Icon": "Icons/CraftingCategories/RealisticTrafficControl/Roadwork.png",
+          "Name": "rtc.benchCategories.roadwork"
+        },
+        {
+          "Id": "RTC_Poles",
+          "Icon": "Icons/CraftingCategories/RealisticTrafficControl/Poles.png",
+          "Name": "rtc.benchCategories.poles"
+        },
+        {
+          "Id": "RTC_Tools",
+          "Icon": "Icons/CraftingCategories/RealisticTrafficControl/Tools.png",
+          "Name": "rtc.benchCategories.tools"
+        }
+      ],
+      "LocalOpenSoundEventId": "SFX_Workbench_Open",
+      "LocalCloseSoundEventId": "SFX_Workbench_Close",
+      "CompletedSoundEventId": "SFX_Workbench_Craft",
+      "FailedSoundEventId": "SFX_Generic_Crafting_Failed",
+      "Id": "RTC_Trafficbench"
+    },
+    "BlockEntity": {
+      "Components": {
+        "BenchBlock": {}
+      }
+    },
+    "State": {
+      "Definitions": {
+        "CraftCompleted": {
+          "CustomModelAnimation": "Blocks/Benches/Workbench_Crafting.blockyanim",
+          "Looping": true
+        },
+        "CraftCompletedInstant": {
+          "CustomModelAnimation": "Blocks/Benches/Workbench_Crafting.blockyanim"
+        }
+      }
+    },
+    "Gathering": {
+      "Breaking": {
+        "GatherType": "Benches"
+      }
+    },
+    "BlockParticleSetId": "Wood",
+    "ParticleColor": "#6e4a2f",
+    "Support": {
+      "Down": [
+        {
+          "FaceType": "Full"
+        }
+      ]
+    },
+    "BlockSoundSetId": "Wood",
+    "PhysicalMaterialId": "Wood",
+    "TextureComputedColor": "#6C4C30"
+  }
+}

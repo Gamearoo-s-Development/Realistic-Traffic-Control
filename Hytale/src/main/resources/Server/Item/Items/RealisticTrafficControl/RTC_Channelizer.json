@@ -44,5 +44,37 @@
     "Family": [
       "RealisticTrafficControl"
     ]
+  },
+  "Recipe": {
+    "TimeSeconds": 1,
+    "KnowledgeRequired": false,
+    "Input": [
+      {
+        "ResourceTypeId": "Rock",
+        "Quantity": 2
+      },
+      {
+        "ItemId": "Plant_Petals_Orange",
+        "Quantity": 1
+      },
+      {
+        "ItemId": "Plant_Petals_White",
+        "Quantity": 1
+      },
+      {
+        "ItemId": "Soil_Clay",
+        "Quantity": 4
+      }
+    ],
+    "BenchRequirement": [
+      {
+        "Id": "RTC_Trafficbench",
+        "Type": "Crafting",
+        "Categories": [
+          "RTC_Roadwork"
+        ]
+      }
+    ],
+    "OutputQuantity": 8
   }
 }

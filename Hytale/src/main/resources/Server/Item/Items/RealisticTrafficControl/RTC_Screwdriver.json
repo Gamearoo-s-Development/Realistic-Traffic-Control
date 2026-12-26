@@ -29,5 +29,32 @@
         }
       ]
     }
+  },
+  "Recipe": {
+    "TimeSeconds": 1,
+    "KnowledgeRequired": false,
+    "Input": [
+      {
+        "ItemId": "Ingredient_Bar_Iron",
+        "Quantity": 1
+      },
+      {
+        "ItemId": "Plant_Petals_Black",
+        "Quantity": 1
+      },
+      {
+        "ItemId": "Plant_Petals_Orange",
+        "Quantity": 1
+      }
+    ],
+    "BenchRequirement": [
+      {
+        "Id": "RTC_Trafficbench",
+        "Type": "Crafting",
+        "Categories": [
+          "RTC_Tools"
+        ]
+      }
+    ]
   }
 }
