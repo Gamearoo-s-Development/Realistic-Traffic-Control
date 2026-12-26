@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=south": { "model": "realistictrafficcontrol:block/warn_signal" },
+    "facing=west": { "model": "realistictrafficcontrol:block/warn_signal", "y": 90 },
+    "facing=north": { "model": "realistictrafficcontrol:block/warn_signal", "y": 180 },
+    "facing=east": { "model": "realistictrafficcontrol:block/warn_signal", "y": 270 }
+  }
+}

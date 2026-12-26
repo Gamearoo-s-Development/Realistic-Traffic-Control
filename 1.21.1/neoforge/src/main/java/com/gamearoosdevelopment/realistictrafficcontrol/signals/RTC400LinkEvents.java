@@ -42,7 +42,7 @@ public final class RTC400LinkEvents {
 
         Level level = event.getLevel();
         if (level.isClientSide) {
-            int headIndex = pending.head() == RTCSignalPairingManager.LinkHead.HEAD_2 ? 2 : 1;
+            int headIndex = pending.head().index();
             PacketDistributor.sendToServer(
                     RTC400LinkPayload.complete(pending.controllerPos(), event.getPos(), headIndex));
             RTCSignalPairingManager.cancelLink(event.getEntity().getStringUUID());

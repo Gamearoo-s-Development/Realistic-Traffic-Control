@@ -45,6 +45,9 @@ public class TrafficLightBlockEntity extends BlockEntity {
     private Direction configuredApproachFacing = null;
     /** When set, an RTC-400 owns bulb aspects; control-box / redstone must not override. */
     private BlockPos rtc400ControllerPos = null;
+    private com.gamearoosdevelopment.realistictrafficcontrol.signals.RTCSignalAspect lastRtcAspect;
+    private boolean lastRtcFlashOn = true;
+    private boolean lastRtcDark;
 
     public TrafficLightBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.TRAFFIC_LIGHT.get(), pos, state);
@@ -183,12 +186,16 @@ public class TrafficLightBlockEntity extends BlockEntity {
             return;
         }
         this.rtc400ControllerPos = next;
+        lastRtcAspect = null;
+        lastRtcDark = false;
         setChanged();
     }
 
     public void clearRtc400Controller(BlockPos controllerPos) {
         if (rtc400ControllerPos != null && rtc400ControllerPos.equals(controllerPos)) {
             rtc400ControllerPos = null;
+            lastRtcAspect = null;
+            lastRtcDark = false;
             // Fail-safe: show red until standalone control resumes.
             applyRtc400Aspect(com.gamearoosdevelopment.realistictrafficcontrol.signals.RTCSignalAspect.RED, true);
         }
@@ -218,6 +225,14 @@ public class TrafficLightBlockEntity extends BlockEntity {
     public void applyRtc400Aspect(
             com.gamearoosdevelopment.realistictrafficcontrol.signals.RTCSignalAspect aspect,
             boolean flashingYellowLit) {
+        boolean flashOn = aspect != com.gamearoosdevelopment.realistictrafficcontrol.signals.RTCSignalAspect.FLASHING_YELLOW
+                || flashingYellowLit;
+        if (!lastRtcDark && aspect == lastRtcAspect && flashOn == lastRtcFlashOn) {
+            return;
+        }
+        lastRtcDark = false;
+        lastRtcAspect = aspect;
+        lastRtcFlashOn = flashOn;
         for (int i = 0; i < bulbCount; i++) {
             activeBySlot.put(i, false);
             flashBySlot.put(i, false);
@@ -226,7 +241,7 @@ public class TrafficLightBlockEntity extends BlockEntity {
 
         if (aspect == com.gamearoosdevelopment.realistictrafficcontrol.signals.RTCSignalAspect.FLASHING_YELLOW
                 && !flashingYellowLit) {
-            markDirtyAndSync();
+            markDirtyAndSyncClients();
             return;
         }
 
@@ -275,7 +290,23 @@ public class TrafficLightBlockEntity extends BlockEntity {
                 activeBulbSelectionBySlot.put(slot, color);
             }
         }
-        markDirtyAndSync();
+        markDirtyAndSyncClients();
+    }
+
+    /** Warn-signal clear: all railway bulbs dark. */
+    public void applyRtc400Dark() {
+        if (lastRtcDark) {
+            return;
+        }
+        lastRtcDark = true;
+        lastRtcAspect = null;
+        lastRtcFlashOn = false;
+        for (int i = 0; i < bulbCount; i++) {
+            activeBySlot.put(i, false);
+            flashBySlot.put(i, false);
+        }
+        activeBulbSelectionBySlot.clear();
+        markDirtyAndSyncClients();
     }
 
     /** Conventional R/Y/G slot indices for 3-light heads; repeats every 3 slots on dual frames. */
@@ -548,7 +579,16 @@ public class TrafficLightBlockEntity extends BlockEntity {
         setChanged();
         if (level != null) {
             BlockState state = level.getBlockState(worldPosition);
-            level.sendBlockUpdated(worldPosition, state, state, 3);
+            level.sendBlockUpdated(worldPosition, state, state, 2);
+        }
+    }
+
+    /** Client-only light update — do not neighbor-update nearby Create signals. */
+    private void markDirtyAndSyncClients() {
+        setChanged();
+        if (level != null) {
+            BlockState state = level.getBlockState(worldPosition);
+            level.sendBlockUpdated(worldPosition, state, state, 2);
         }
     }
 

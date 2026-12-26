@@ -13,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import com.gamearoosdevelopment.realistictrafficcontrol.ModRealisticTrafficControl;
 import com.gamearoosdevelopment.realistictrafficcontrol.signals.RTCSignalAspectCalculator.CreateAspect;
+import com.gamearoosdevelopment.realistictrafficcontrol.tileentity.RTC400BlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -82,13 +83,148 @@ public final class CreateRtcSignalAccess {
         return name.endsWith("signal.SignalBlockEntity") || name.endsWith(".SignalBlockEntity");
     }
 
-    /** True when Create's {@code POWERED} blockstate is set (redstone input forces the signal red). */
+    /** Puts a Create signal back on the brass entry model. */
+    public static boolean restoreEntrySignal(Level level, BlockPos signalPos) {
+        return setCreateSignalZone(level, signalPos, false);
+    }
+
+    /**
+     * Release a train only when the waiting signal has an RTC-400 whose AI STOP setting is off.
+     * A Create signal with no RTC-400 keeps normal Create stopping.
+     */
+    public static boolean releasePassableTrainStop(Level level, Object navigation) {
+        if (!ModRealisticTrafficControl.CREATE_INSTALLED || level == null || navigation == null) {
+            return false;
+        }
+        try {
+            Object waiting = field(navigation, "waitingForSignal");
+            if (waiting == null) {
+                return false;
+            }
+            Object idObj = invoke(waiting, "getFirst");
+            Object sideObj = invoke(waiting, "getSecond");
+            if (!(idObj instanceof UUID id) || !(sideObj instanceof Boolean side)) {
+                return false;
+            }
+            Object train = field(navigation, "train");
+            Object graph = field(train, "graph");
+            if (graph == null) {
+                return false;
+            }
+            Object signalType = edgePointTypeSignal();
+            if (signalType == null) {
+                return false;
+            }
+            Object boundary = invoke(graph, "getPoint", signalType, id);
+            if (boundary == null || !trainShouldPass(level, boundary, side)) {
+                return false;
+            }
+            setField(navigation, "waitingForSignal", null);
+            setField(navigation, "distanceToSignal", Double.MAX_VALUE);
+            setField(navigation, "ticksWaitingForSignal", 0);
+            return true;
+        } catch (Throwable t) {
+            logError("releasePassableTrainStop", t);
+            return false;
+        }
+    }
+
+    private static boolean trainShouldPass(Level level, Object boundary, boolean side) {
+        try {
+            Object blockEntities = field(boundary, "blockEntities");
+            Object map = invoke(blockEntities, "get", side);
+            if (!(map instanceof Map<?, ?> positions) || positions.isEmpty()) {
+                return false;
+            }
+            boolean sawController = false;
+            for (Object key : positions.keySet()) {
+                if (!(key instanceof BlockPos pos)) {
+                    continue;
+                }
+                RTC400BlockEntity controller = RTC400BlockEntity.findControllerForSignal(level, pos);
+                if (controller == null) {
+                    continue;
+                }
+                sawController = true;
+                if (controller.isAiStop()) {
+                    return false;
+                }
+            }
+            return sawController;
+        } catch (Throwable t) {
+            logError("trainShouldPass", t);
+            return false;
+        }
+    }
+
+    /**
+     * Restores or, only when explicitly requested, switches a Create signal type.
+     * Train stopping is handled by the RTC-400, so this must not be used to make trains pass.
+     */
+    public static boolean setCreateSignalZone(Level level, BlockPos signalPos, boolean zone) {
+        if (!ModRealisticTrafficControl.CREATE_INSTALLED || level == null || signalPos == null
+                || !level.isLoaded(signalPos)) {
+            return false;
+        }
+        try {
+            BlockEntity be = level.getBlockEntity(signalPos);
+            if (!isCreateSignalBlockEntity(be)) {
+                return false;
+            }
+            Object boundary = invoke(be, "getSignal");
+            if (boundary == null) {
+                Object edgePoint = field(be, "edgePoint");
+                boundary = invoke(edgePoint, "getEdgePoint");
+            }
+            if (boundary == null) {
+                return false;
+            }
+            String want = zone ? "CROSS_SIGNAL" : "ENTRY_SIGNAL";
+            for (int i = 0; i < 3; i++) {
+                Object type = invoke(boundary, "getTypeFor", signalPos);
+                String name = type instanceof Enum<?> e ? e.name() : String.valueOf(type);
+                if (want.equals(name)) {
+                    return true;
+                }
+                invoke(boundary, "cycleSignalType", signalPos);
+            }
+            Object type = invoke(boundary, "getTypeFor", signalPos);
+            String name = type instanceof Enum<?> e ? e.name() : String.valueOf(type);
+            return want.equals(name);
+        } catch (Throwable t) {
+            logError("setCreateSignalZone", t);
+            return false;
+        }
+    }
+
     public static boolean isCreateSignalPowered(Level level, BlockPos signalPos) {
         if (level == null || signalPos == null || !level.isLoaded(signalPos)) {
             return false;
         }
         BlockState state = level.getBlockState(signalPos);
         return state.hasProperty(BlockStateProperties.POWERED) && state.getValue(BlockStateProperties.POWERED);
+    }
+
+    /**
+     * Cheapest possible lamp poll (BE {@code state} field + POWERED) for change detection between
+     * full recalcs. Returns 0 when unreadable; otherwise a small code that changes with the lamp.
+     */
+    public static int quickLampCode(Level level, BlockPos signalPos) {
+        if (!ModRealisticTrafficControl.CREATE_INSTALLED || level == null || signalPos == null
+                || !level.isLoaded(signalPos)) {
+            return 0;
+        }
+        try {
+            BlockEntity be = level.getBlockEntity(signalPos);
+            if (!isCreateSignalBlockEntity(be)) {
+                return 0;
+            }
+            Object rawState = field(be, "state");
+            int code = 1 + mapAspect(rawState).ordinal();
+            return isCreateSignalPowered(level, signalPos) ? code + 100 : code;
+        } catch (Throwable t) {
+            return 0;
+        }
     }
 
     /**
@@ -276,14 +412,29 @@ public final class CreateRtcSignalAccess {
             RouteAuthorization auth = RouteAuthorization.singleTrack();
             WalkOutcome mainWalk = single;
             WalkOutcome divergeWalk = WalkOutcome.empty(EndReason.NOT_APPLICABLE);
-            // Branch walks + train scan are expensive; only when dual-head explicitly needs them.
+            List<WalkOutcome> branchWalks = List.of();
+            // Branch walks + train scan are expensive; only when multi-head explicitly needs them.
             if (resolveJunctionRoutes && junction.junction()) {
                 auth = authorizeApproachingTrain(railways, boundaryId, side, junction, start, diag);
-                mainWalk = walkAhead(level, graph, boundary, start, junction.mainBranch(), 2, diag);
-                divergeWalk = walkAhead(level, graph, boundary, start, junction.divergeBranch(), 2, diag);
+                List<BranchHint> branches = junction.branches();
+                if (!branches.isEmpty()) {
+                    int limit = Math.min(4, branches.size());
+                    List<WalkOutcome> walks = new ArrayList<>(limit);
+                    for (int i = 0; i < limit; i++) {
+                        walks.add(walkAhead(level, graph, boundary, start, branches.get(i), 2, diag));
+                    }
+                    branchWalks = List.copyOf(walks);
+                    mainWalk = walks.get(0);
+                    if (walks.size() >= 2) {
+                        divergeWalk = walks.get(1);
+                    }
+                } else {
+                    mainWalk = walkAhead(level, graph, boundary, start, junction.mainBranch(), 2, diag);
+                    divergeWalk = walkAhead(level, graph, boundary, start, junction.divergeBranch(), 2, diag);
+                }
             }
 
-            return new SignalEvaluation(true, current, single, mainWalk, divergeWalk, junction, auth,
+            return new SignalEvaluation(true, current, single, mainWalk, divergeWalk, branchWalks, junction, auth,
                     diag.build("ok"), railwayVersion(railways));
         } catch (Throwable t) {
             logError("evaluate", t);
@@ -705,16 +856,15 @@ public final class CreateRtcSignalAccess {
                         "canNavigateVia reflection failed"));
                 continue;
             }
-            if (!viaFrom && !viaTo) {
-                // Opposite-only / unbound face on this traversal — skip quietly.
+            if (!viaTo) {
+                // Only the opposing face exists here. Its lamp governs the other direction, so
+                // copying it painted this route red while our own Create lamp was clear.
                 continue;
             }
 
-            // Prefer Create's fromNode face (group boundary); else same-chevron face on toNode.
-            boolean faceSide = viaFrom ? isPrimaryNode(signal, fromNode) : isPrimaryNode(signal, toNode);
-            String how = viaFrom
-                    ? (viaTo ? "fromNode face (also toNode BE)" : "fromNode face (opposing)")
-                    : "toNode face (same-chevron ahead)";
+            // Same-direction face only (toNode).
+            boolean faceSide = isPrimaryNode(signal, toNode);
+            String how = viaFrom ? "toNode face (bi-di same-chevron)" : "toNode face (same-chevron ahead)";
             EffectiveAspect eff = resolveEffectiveAspect(level, signal, faceSide, null);
             BlockPos pos = eff.signalPos();
             diag.addLookahead(LookaheadEncounter.accepted(pos, id, faceSide, canViaFrom, canViaTo, eff, how));
@@ -767,16 +917,19 @@ public final class CreateRtcSignalAccess {
                     }
                 }
                 if (outs.size() > 1) {
-                    Map.Entry<Object, Object> main = pickStraightest(prev, current, outs);
-                    List<Map.Entry<Object, Object>> rest = new ArrayList<>(outs);
-                    rest.removeIf(e -> e.getKey().equals(main.getKey()));
-                    Map.Entry<Object, Object> diverge = rest.isEmpty() ? null : rest.get(0);
-
-                    BranchHint mainBranch = toBranch(main);
-                    BranchHint divergeBranch = diverge == null ? null : toBranch(diverge);
-                    boolean ambiguous = outs.size() > 2;
+                    List<Map.Entry<Object, Object>> sorted = sortStraightestFirst(prev, current, outs);
+                    List<BranchHint> branches = new ArrayList<>(sorted.size());
+                    for (Map.Entry<Object, Object> entry : sorted) {
+                        BranchHint hint = toBranch(entry);
+                        if (hint != null) {
+                            branches.add(hint);
+                        }
+                    }
+                    BranchHint mainBranch = branches.isEmpty() ? null : branches.get(0);
+                    BranchHint divergeBranch = branches.size() < 2 ? null : branches.get(1);
+                    boolean ambiguous = outs.size() > 4;
                     return new JunctionInfo(true, outs.size(), ambiguous, mainBranch, divergeBranch,
-                            groupIds(mainBranch), groupIds(divergeBranch));
+                            List.copyOf(branches), groupIds(mainBranch), groupIds(divergeBranch));
                 }
                 if (outs.isEmpty()) {
                     return JunctionInfo.notJunction();
@@ -788,7 +941,7 @@ public final class CreateRtcSignalAccess {
             }
             // No forward fork — still a Create join if either end node has 3+ edges (merge / bi-di).
             if (nodeDegree(graph, start.fromNode) >= 3 || nodeDegree(graph, start.toNode) >= 3) {
-                return new JunctionInfo(true, 3, false, null, null, Set.of(), Set.of());
+                return new JunctionInfo(true, 3, false, null, null, List.of(), Set.of(), Set.of());
             }
             return JunctionInfo.notJunction();
         } catch (Throwable t) {
@@ -951,6 +1104,23 @@ public final class CreateRtcSignalAccess {
         return false;
     }
 
+    private static List<Map.Entry<Object, Object>> sortStraightestFirst(Object previous, Object current,
+            List<Map.Entry<Object, Object>> options) {
+        if (options.size() <= 1) {
+            return options;
+        }
+        Vec3 in = safeNormalize(directionVec(previous, current));
+        List<Map.Entry<Object, Object>> sorted = new ArrayList<>(options);
+        sorted.sort((a, b) -> {
+            Vec3 oa = safeNormalize(directionVec(current, a.getKey()));
+            Vec3 ob = safeNormalize(directionVec(current, b.getKey()));
+            double da = in == null || oa == null ? -1 : in.dot(oa);
+            double db = in == null || ob == null ? -1 : in.dot(ob);
+            return Double.compare(db, da);
+        });
+        return sorted;
+    }
+
     private static Map.Entry<Object, Object> pickStraightest(Object previous, Object current,
             List<Map.Entry<Object, Object>> options) {
         if (options.size() == 1) {
@@ -1079,6 +1249,19 @@ public final class CreateRtcSignalAccess {
         } catch (Throwable t) {
             logError("railways", t);
             return null;
+        }
+    }
+
+    /** Cheap Create graph generation — bumps on track edits, not on every train move. */
+    public static int currentRailwayVersion(Level level) {
+        if (!ModRealisticTrafficControl.CREATE_INSTALLED || level == null) {
+            return 0;
+        }
+        try {
+            return railwayVersion(railways(level));
+        } catch (Throwable t) {
+            logError("currentRailwayVersion", t);
+            return 0;
         }
     }
 
@@ -1298,6 +1481,24 @@ public final class CreateRtcSignalAccess {
         return sb.toString();
     }
 
+    private static void setField(Object target, String name, Object value) {
+        if (target == null) {
+            return;
+        }
+        field(target, name);
+        Class<?> start = target.getClass();
+        String key = start.getName() + "#" + name;
+        Field cached = FIELD_CACHE.get(key);
+        if (cached == null) {
+            return;
+        }
+        try {
+            cached.set(target, value);
+        } catch (Throwable t) {
+            logError("setField:" + name, t);
+        }
+    }
+
     private static Object field(Object target, String name) {
         if (target == null) {
             return null;
@@ -1428,9 +1629,9 @@ public final class CreateRtcSignalAccess {
     }
 
     public record JunctionInfo(boolean junction, int branchCount, boolean ambiguous, BranchHint mainBranch,
-            BranchHint divergeBranch, Set<UUID> mainGroupIds, Set<UUID> divergeGroupIds) {
+            BranchHint divergeBranch, List<BranchHint> branches, Set<UUID> mainGroupIds, Set<UUID> divergeGroupIds) {
         static JunctionInfo notJunction() {
-            return new JunctionInfo(false, 1, false, null, null, Set.of(), Set.of());
+            return new JunctionInfo(false, 1, false, null, null, List.of(), Set.of(), Set.of());
         }
 
         public Set<UUID> mainSignalIds() {
@@ -1611,14 +1812,15 @@ public final class CreateRtcSignalAccess {
     }
 
     public record SignalEvaluation(boolean graphValid, CreateAspect current, WalkOutcome single,
-            WalkOutcome mainWalk, WalkOutcome divergeWalk, JunctionInfo junction, RouteAuthorization authorization,
+            WalkOutcome mainWalk, WalkOutcome divergeWalk, List<WalkOutcome> branchWalks,
+            JunctionInfo junction, RouteAuthorization authorization,
             Diagnostics diagnostics, int railwayVersion) {
 
         static SignalEvaluation fail(String message, Diagnostics.Builder diag) {
             Diagnostics d = diag.build(message);
             return new SignalEvaluation(false, CreateAspect.INVALID, WalkOutcome.empty(EndReason.REFLECTION_FAILURE),
                     WalkOutcome.empty(EndReason.REFLECTION_FAILURE), WalkOutcome.empty(EndReason.REFLECTION_FAILURE),
-                    JunctionInfo.notJunction(), RouteAuthorization.none(message), d, 0);
+                    List.of(), JunctionInfo.notJunction(), RouteAuthorization.none(message), d, 0);
         }
 
         LookaheadResult toLegacyLookahead() {

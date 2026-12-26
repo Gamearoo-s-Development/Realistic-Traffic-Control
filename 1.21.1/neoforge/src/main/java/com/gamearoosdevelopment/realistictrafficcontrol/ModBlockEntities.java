@@ -25,6 +25,7 @@ import com.gamearoosdevelopment.realistictrafficcontrol.tileentity.DigitalSignBl
 import com.gamearoosdevelopment.realistictrafficcontrol.tileentity.DigitalSignControllerBlockEntity;
 import com.gamearoosdevelopment.realistictrafficcontrol.tileentity.MessageBoardBlockEntity;
 import com.gamearoosdevelopment.realistictrafficcontrol.tileentity.RTC400BlockEntity;
+import com.gamearoosdevelopment.realistictrafficcontrol.tileentity.WarnSignalBlockEntity;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.block.Block;
@@ -134,6 +135,10 @@ public final class ModBlockEntities {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<RTC400BlockEntity>> RTC_400 =
             BLOCK_ENTITIES.register("rtc_400", () -> BlockEntityType.Builder.of(
                     RTC400BlockEntity::new, ModBlocks.RTC_400.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<WarnSignalBlockEntity>> WARN_SIGNAL =
+            BLOCK_ENTITIES.register("warn_signal", () -> BlockEntityType.Builder.of(
+                    WarnSignalBlockEntity::new, ModBlocks.WARN_SIGNAL.get()).build(null));
 
     private ModBlockEntities() {
     }

@@ -35,6 +35,7 @@ import com.gamearoosdevelopment.realistictrafficcontrol.blocks.BlockType3Barrier
 import com.gamearoosdevelopment.realistictrafficcontrol.blocks.BlockType3BarrierRight;
 import com.gamearoosdevelopment.realistictrafficcontrol.blocks.BlockWigWag;
 import com.gamearoosdevelopment.realistictrafficcontrol.blocks.RTC400Block;
+import com.gamearoosdevelopment.realistictrafficcontrol.blocks.WarnSignalBlock;
 import com.gamearoosdevelopment.realistictrafficcontrol.blocks.HorizontalPoleBlock;
 import com.gamearoosdevelopment.realistictrafficcontrol.blocks.LightSourceBlock;
 import com.gamearoosdevelopment.realistictrafficcontrol.blocks.BlockConcreteBarrier;
@@ -300,7 +301,13 @@ public final class ModBlocks {
 
     public static final DeferredBlock<RTC400Block> RTC_400 =
             BLOCKS.register("rtc_400", () -> new RTC400Block(
-                    BlockBehaviour.Properties.of().strength(2f).sound(SoundType.METAL).noOcclusion()));
+                    BlockBehaviour.Properties.of().strength(2f).sound(SoundType.METAL).noOcclusion()
+                            .isRedstoneConductor((state, level, pos) -> false)));
+
+    public static final DeferredBlock<WarnSignalBlock> WARN_SIGNAL =
+            BLOCKS.register("warn_signal", () -> new WarnSignalBlock(
+                    BlockBehaviour.Properties.of().strength(2f).sound(SoundType.METAL).noOcclusion()
+                            .isRedstoneConductor((state, level, pos) -> false)));
 
     public static final DeferredBlock<BlockTrafficRail> TRAFFIC_RAIL =
             BLOCKS.register("traffic_rail", () -> new BlockTrafficRail(metal()));

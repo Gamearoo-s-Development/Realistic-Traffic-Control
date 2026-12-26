@@ -177,6 +177,10 @@ public final class ModItems {
             ITEMS.register("rtc_400",
                     () -> new com.gamearoosdevelopment.realistictrafficcontrol.item.RTC400BlockItem(
                             ModBlocks.RTC_400.get(), new Item.Properties()));
+    public static final DeferredItem<BlockItem> WARN_SIGNAL =
+            ITEMS.register("warn_signal",
+                    () -> new com.gamearoosdevelopment.realistictrafficcontrol.item.WarnSignalBlockItem(
+                            ModBlocks.WARN_SIGNAL.get(), new Item.Properties()));
 
     // --- control box + pedestrian button ---
     public static final DeferredItem<BlockItem> TRAFFIC_LIGHT_CONTROL_BOX = simpleBlockItem("traffic_light_control_box", ModBlocks.TRAFFIC_LIGHT_CONTROL_BOX);

@@ -58,9 +58,7 @@ public final class RTC400LinkHelper {
             // Clear client pending on next sync via action-bar; also clear any stale client entry
             // when the same JVM hosts both (singleplayer).
             RTCSignalPairingManager.cancelLink(playerId);
-            String label = pending.head() == RTCSignalPairingManager.LinkHead.HEAD_1
-                    ? "Main signal successfully linked."
-                    : "Diverging signal successfully linked.";
+            String label = "Signal " + pending.head().label() + " successfully linked.";
             player.displayClientMessage(Component.literal("RTC-400: " + label), true);
         } else {
             RTCSignalPairingManager.beginLink(playerId, pending.controllerPos(), pending.head());

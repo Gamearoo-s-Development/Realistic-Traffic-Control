@@ -1,0 +1,12 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.gamearoosdevelopment.realistictrafficcontrol.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "create.NavigationRtcStopMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

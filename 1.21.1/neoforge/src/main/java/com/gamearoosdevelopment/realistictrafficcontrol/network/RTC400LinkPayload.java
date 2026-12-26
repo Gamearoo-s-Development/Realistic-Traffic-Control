@@ -71,13 +71,12 @@ public record RTC400LinkPayload(int action, BlockPos controllerPos, BlockPos hea
                         player.displayClientMessage(Component.literal("RTC-400: Controller not found."), true);
                         return;
                     }
-                    RTCSignalPairingManager.LinkHead head = payload.headIndex() == 2
-                            ? RTCSignalPairingManager.LinkHead.HEAD_2
-                            : RTCSignalPairingManager.LinkHead.HEAD_1;
+                    RTCSignalPairingManager.LinkHead head =
+                            RTCSignalPairingManager.LinkHead.fromIndex(payload.headIndex());
                     RTCSignalPairingManager.beginLink(playerId, payload.controllerPos(), head);
                     player.displayClientMessage(Component.literal(
                             "RTC-400: Right-click an RTC traffic-light frame for Head "
-                                    + (head == RTCSignalPairingManager.LinkHead.HEAD_2 ? "2" : "1") + "."),
+                                    + head.index() + "."),
                             true);
                 }
                 case COMPLETE -> {
@@ -86,9 +85,7 @@ public record RTC400LinkPayload(int action, BlockPos controllerPos, BlockPos hea
                     BlockPos controllerPos = pending != null ? pending.controllerPos() : payload.controllerPos();
                     RTCSignalPairingManager.LinkHead head = pending != null
                             ? pending.head()
-                            : (payload.headIndex() == 2
-                                    ? RTCSignalPairingManager.LinkHead.HEAD_2
-                                    : RTCSignalPairingManager.LinkHead.HEAD_1);
+                            : RTCSignalPairingManager.LinkHead.fromIndex(payload.headIndex());
                     if (pending == null) {
                         RTCSignalPairingManager.beginLink(playerId, controllerPos, head);
                     }

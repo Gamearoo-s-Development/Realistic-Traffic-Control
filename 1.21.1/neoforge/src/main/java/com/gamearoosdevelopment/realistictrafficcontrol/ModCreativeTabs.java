@@ -93,6 +93,7 @@ public final class ModCreativeTabs {
                 output.accept(ModItems.SHUNT_ISLAND.get());
                 output.accept(ModItems.SHUNT_BORDER.get());
                 output.accept(ModItems.RTC_400.get());
+                output.accept(ModItems.WARN_SIGNAL.get());
                 output.accept(ModItems.TRAFFIC_RAIL.get());
             }));
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> CC_TAB = TABS.register("cc_tab",

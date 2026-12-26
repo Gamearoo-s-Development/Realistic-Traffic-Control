@@ -30,6 +30,12 @@ public abstract class BaseTrafficLightRenderer {
 
     private static final ResourceLocation BLACK =
             ResourceLocation.fromNamespaceAndPath(ModRealisticTrafficControl.MODID, "textures/block/black.png");
+    /** Dark glass lens for unlit bulbs; carries a glossy labPBR specular map for shader packs. */
+    private static final ResourceLocation LENS_OFF =
+            ResourceLocation.fromNamespaceAndPath(ModRealisticTrafficControl.MODID, "textures/block/bulb_lens_off.png");
+    /** Soft radial halo drawn additively over lit bulbs. */
+    private static final ResourceLocation GLOW =
+            ResourceLocation.fromNamespaceAndPath(ModRealisticTrafficControl.MODID, "textures/block/bulb_glow.png");
 
     public void render(TrafficLightBlockEntity entity, float partialTick, PoseStack poseStack,
             MultiBufferSource bufferSource, int packedLight, int packedOverlay, BlockState state) {
@@ -54,6 +60,10 @@ public abstract class BaseTrafficLightRenderer {
             lastTexture = renderer.render(entity, poseStack, bufferSource, fullBright, overlay, lastTexture,
                     rotation, mount, bulbZ);
         }
+        VertexConsumer glow = bufferSource.getBuffer(RenderType.eyes(GLOW));
+        for (BulbRenderer renderer : bulbRenderers) {
+            renderer.renderGlow(entity, poseStack, glow, fullBright, overlay, rotation, mount, bulbZ);
+        }
     }
 
     protected abstract double getBulbZLocation();
@@ -77,7 +87,35 @@ public abstract class BaseTrafficLightRenderer {
                     || (entity.getActiveBySlot(bulbSlot) && !entity.getFlashBySlot(bulbSlot))) {
                 return;
             }
-            render(entity, poseStack, bufferSource, packedLight, packedOverlay, BLACK, true, rotation, mount, bulbZ);
+            render(entity, poseStack, bufferSource, packedLight, packedOverlay, LENS_OFF, true, rotation, mount, bulbZ);
+        }
+
+        void renderGlow(TrafficLightBlockEntity entity, PoseStack poseStack, VertexConsumer consumer,
+                int packedLight, int packedOverlay, int rotation, int mount, double bulbZ) {
+            if (!entity.getActiveBySlot(bulbSlot)
+                    || (entity.getFlashBySlot(bulbSlot) && !entity.getFlashCurrentBySlot(bulbSlot))) {
+                return;
+            }
+            int tint = glowColor(entity.getBulbTypeBySlot(bulbSlot));
+            if (tint == 0) {
+                return;
+            }
+            float[] normal = { 0f, 1f };
+            RTCRotation.rotatePoleMountedDirectionXZ(normal, rotation, mount);
+            PoseStack.Pose pose = poseStack.last();
+            double pad = 2.2;
+            double x0 = x - pad;
+            double x1 = x + 5.6 + pad;
+            double y0 = y - pad;
+            double y1 = y + 5.5 + pad;
+            double z = bulbZ + 2.35;
+            int r = (tint >> 16) & 0xFF;
+            int g = (tint >> 8) & 0xFF;
+            int b = tint & 0xFF;
+            emit(consumer, pose, x1, y0, z, 1f, 1f, packedLight, packedOverlay, rotation, mount, normal, r, g, b);
+            emit(consumer, pose, x1, y1, z, 1f, 0f, packedLight, packedOverlay, rotation, mount, normal, r, g, b);
+            emit(consumer, pose, x0, y1, z, 0f, 0f, packedLight, packedOverlay, rotation, mount, normal, r, g, b);
+            emit(consumer, pose, x0, y0, z, 0f, 1f, packedLight, packedOverlay, rotation, mount, normal, r, g, b);
         }
 
         public ResourceLocation render(TrafficLightBlockEntity entity, PoseStack poseStack, MultiBufferSource bufferSource,
@@ -120,14 +158,41 @@ public abstract class BaseTrafficLightRenderer {
     private static void emit(VertexConsumer consumer, PoseStack.Pose pose,
             double px, double py, double pz, float u, float v, int packedLight, int packedOverlay,
             int rotation, int mount, float[] normal) {
+        emit(consumer, pose, px, py, pz, u, v, packedLight, packedOverlay, rotation, mount, normal, 255, 255, 255);
+    }
+
+    private static void emit(VertexConsumer consumer, PoseStack.Pose pose,
+            double px, double py, double pz, float u, float v, int packedLight, int packedOverlay,
+            int rotation, int mount, float[] normal, int r, int g, int b) {
         float[] xz = { (float) (px / 16.0), (float) (pz / 16.0) };
         RTCRotation.rotatePoleMountedXZ(xz, rotation, mount);
         consumer.addVertex(pose.pose(), xz[0], (float) (py / 16.0), xz[1])
-                .setColor(255, 255, 255, 255)
+                .setColor(r, g, b, 255)
                 .setUv(u, v)
                 .setOverlay(packedOverlay)
                 .setLight(packedLight)
                 .setNormal(pose, normal[0], 0f, normal[1]);
+    }
+
+    /** Halo tint for a lit bulb; 0 means no halo. */
+    private static int glowColor(EnumTrafficLightBulbTypes bulbType) {
+        if (bulbType == null) {
+            return 0;
+        }
+        String name = bulbType.name();
+        if (name.startsWith("Green") || name.startsWith("StraightGreen")) {
+            return 0x1E8C3C;
+        }
+        if (name.startsWith("Red") || name.startsWith("StraightRed")) {
+            return 0x9A1E1E;
+        }
+        if (name.startsWith("Yellow") || name.startsWith("StraightYellow")) {
+            return 0x8C7A14;
+        }
+        if (bulbType == EnumTrafficLightBulbTypes.Cross || bulbType == EnumTrafficLightBulbTypes.DontCross) {
+            return 0x8C2A18;
+        }
+        return 0;
     }
 
     private static ResourceLocation textureForBulb(EnumTrafficLightBulbTypes bulbType) {

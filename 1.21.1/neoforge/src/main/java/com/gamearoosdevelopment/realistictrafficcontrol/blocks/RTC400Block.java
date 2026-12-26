@@ -1,11 +1,16 @@
 package com.gamearoosdevelopment.realistictrafficcontrol.blocks;
 
 import com.gamearoosdevelopment.realistictrafficcontrol.ModBlockEntities;
+import com.gamearoosdevelopment.realistictrafficcontrol.ModItems;
+import com.gamearoosdevelopment.realistictrafficcontrol.menu.RTC400Menu;
 import com.gamearoosdevelopment.realistictrafficcontrol.tileentity.RTC400BlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
@@ -28,7 +33,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * RTC-400 Create signal mimic controller. Mounts next to a Create train signal and drives a
- * paired RTC traffic-light frame (Crossing Relay Tuner: controller → frame). No GUI.
+ * paired RTC traffic-light frame. Right-click opens the controller GUI.
  */
 public class RTC400Block extends Block implements EntityBlock {
 
@@ -112,8 +117,19 @@ public class RTC400Block extends Block implements EntityBlock {
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player,
             BlockHitResult hit) {
-        // No GUI — pair frames with the Crossing Relay Tuner only.
-        return InteractionResult.PASS;
+        if (player.getMainHandItem().is(ModItems.CROSSING_RELAY_TUNER.get())) {
+            return InteractionResult.PASS;
+        }
+        if (!level.isClientSide && player instanceof ServerPlayer serverPlayer) {
+            BlockEntity be = level.getBlockEntity(pos);
+            if (be instanceof RTC400BlockEntity) {
+                serverPlayer.openMenu(new SimpleMenuProvider(
+                        (id, inv, p) -> new RTC400Menu(id, inv, pos),
+                        Component.translatable("gui.realistictrafficcontrol.rtc_400")),
+                        buf -> buf.writeBlockPos(pos));
+            }
+        }
+        return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
     @Override

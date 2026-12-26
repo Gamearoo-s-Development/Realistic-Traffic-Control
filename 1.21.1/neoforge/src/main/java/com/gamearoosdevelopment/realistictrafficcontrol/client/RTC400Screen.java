@@ -18,6 +18,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public class RTC400Screen extends AbstractContainerScreen<RTC400Menu> {
 
     private boolean showDiagnostics;
+    private Button aiStopButton;
 
     public RTC400Screen(RTC400Menu menu, Inventory inv, Component title) {
         super(menu, inv, title);
@@ -32,6 +33,8 @@ public class RTC400Screen extends AbstractContainerScreen<RTC400Menu> {
         int y = topPos + 70;
         addRenderableWidget(Button.builder(Component.literal("Mode"), b -> cycleMode())
                 .bounds(x, y, 60, 16).build());
+        aiStopButton = addRenderableWidget(Button.builder(Component.literal(aiStopLabel()), b -> toggleAiStop())
+                .bounds(leftPos + 128, topPos + 46, 120, 16).build());
         addRenderableWidget(Button.builder(Component.literal("LINK 1"), b -> startLink(1))
                 .bounds(x, y + 40, 48, 16).build());
         addRenderableWidget(Button.builder(Component.literal("UNLINK 1"), b -> action("unlink1"))
@@ -50,6 +53,24 @@ public class RTC400Screen extends AbstractContainerScreen<RTC400Menu> {
                 .bounds(x + 84, y + 140, 70, 16).build());
         addRenderableWidget(Button.builder(Component.literal("DONE"), b -> onClose())
                 .bounds(leftPos + imageWidth - 60, topPos + imageHeight - 24, 52, 16).build());
+    }
+
+    private String aiStopLabel() {
+        RTC400BlockEntity c = menu.getController();
+        boolean stop = c == null || c.isAiStop();
+        return stop ? "AI STOP: ON" : "AI STOP: OFF";
+    }
+
+    private void toggleAiStop() {
+        RTC400BlockEntity c = menu.getController();
+        if (c == null) {
+            return;
+        }
+        c.setAiStop(!c.isAiStop());
+        c.performClientToServerSync();
+        if (aiStopButton != null) {
+            aiStopButton.setMessage(Component.literal(aiStopLabel()));
+        }
     }
 
     private void toggleDebug() {
@@ -77,9 +98,7 @@ public class RTC400Screen extends AbstractContainerScreen<RTC400Menu> {
         if (c == null || minecraft == null || minecraft.player == null) {
             return;
         }
-        RTCSignalPairingManager.LinkHead which = head == 2
-                ? RTCSignalPairingManager.LinkHead.HEAD_2
-                : RTCSignalPairingManager.LinkHead.HEAD_1;
+        RTCSignalPairingManager.LinkHead which = RTCSignalPairingManager.LinkHead.fromIndex(head);
         // Local pending for immediate click acceptance + dedicated C2S packet (reliable).
         RTCSignalPairingManager.beginLink(minecraft.player.getStringUUID(), c.getBlockPos(), which);
         PacketDistributor.sendToServer(RTC400LinkPayload.begin(c.getBlockPos(), head));
@@ -112,6 +131,9 @@ public class RTC400Screen extends AbstractContainerScreen<RTC400Menu> {
         String connected = signal != null ? "CONNECTED" : "DISCONNECTED";
         graphics.drawString(font, "CREATE SIGNAL  [" + connected + "]", 8, 20, 0xA0C0A0, false);
         graphics.drawString(font, "STATUS  [" + c.getStatus().name() + "]", 8, 32, statusColor(c), false);
+        if (aiStopButton != null) {
+            aiStopButton.setMessage(Component.literal(aiStopLabel()));
+        }
         graphics.drawString(font, "Mode: " + c.getMode().name(), 72, 72, 0xFFFFFF, false);
 
         drawHeadPanel(graphics, 8, 88, "HEAD 1 - MAIN", c.getHead1Pos(), c.getHead1Aspect());
@@ -130,6 +152,7 @@ public class RTC400Screen extends AbstractContainerScreen<RTC400Menu> {
             ly = diag(graphics, dx, ly, "Controller", formatPos(c.getBlockPos()));
             ly = diag(graphics, dx, ly, "Facing", c.getPanelFacing().getSerializedName());
             ly = diag(graphics, dx, ly, "Create signal", formatPos(signal));
+            ly = diag(graphics, dx, ly, "AI stop", c.isAiStop() ? "ON" : "OFF");
             ly = diag(graphics, dx, ly, "Create detected", String.valueOf(c.isCreateSignalDetected()));
             ly = diag(graphics, dx, ly, "Create state", aspectName(c.getCreateCurrent()));
             ly = diag(graphics, dx, ly, "Graph found", String.valueOf(c.isRailwayGraphFound()));

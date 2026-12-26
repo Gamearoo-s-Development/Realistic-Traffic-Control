@@ -64,7 +64,8 @@ public class RTC400BlockItem extends BlockItem {
         }
 
         BlockState state = getBlock().defaultBlockState().setValue(RTC400Block.FACING, panelFacing);
-        if (!level.setBlock(placePos, state, 3)) {
+        // Client-only update: do not neighbor-notify the attached Create signal on place.
+        if (!level.setBlock(placePos, state, Block.UPDATE_CLIENTS)) {
             return InteractionResult.FAIL;
         }
         BlockEntity be = level.getBlockEntity(placePos);

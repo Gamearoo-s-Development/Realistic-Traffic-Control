@@ -1,5 +1,7 @@
 package com.gamearoosdevelopment.realistictrafficcontrol.tileentity;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 
 import com.gamearoosdevelopment.realistictrafficcontrol.ModBlockEntities;
@@ -12,10 +14,12 @@ import com.gamearoosdevelopment.realistictrafficcontrol.compat.create.CreateRtcS
 import com.gamearoosdevelopment.realistictrafficcontrol.compat.create.CreateRtcSignalAccess.WalkOutcome;
 import com.gamearoosdevelopment.realistictrafficcontrol.signals.RTCSignalAspect;
 import com.gamearoosdevelopment.realistictrafficcontrol.signals.RTCSignalAspectCalculator;
+import com.gamearoosdevelopment.realistictrafficcontrol.signals.SignalHeadController;
 import com.gamearoosdevelopment.realistictrafficcontrol.signals.RTCSignalAspectCalculator.CreateAspect;
 import com.gamearoosdevelopment.realistictrafficcontrol.signals.RTCSignalControllerMode;
 import com.gamearoosdevelopment.realistictrafficcontrol.signals.RTCSignalControllerStatus;
 import com.gamearoosdevelopment.realistictrafficcontrol.signals.RTCSignalPairingManager;
+import com.gamearoosdevelopment.realistictrafficcontrol.signals.SignalRoleData;
 import com.gamearoosdevelopment.realistictrafficcontrol.util.EnumTrafficLightBulbTypes;
 
 import net.minecraft.core.BlockPos;
@@ -30,28 +34,33 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
-public class RTC400BlockEntity extends SyncableBlockEntity {
+public class RTC400BlockEntity extends SyncableBlockEntity implements SignalHeadController {
 
     /** Recalc about once per second — Create reflection is expensive. */
     private static final int RECALC_INTERVAL = 20;
     /** Brief settle after chunk load before first Create BE read. */
     private static final int WARMUP_TICKS = 20;
+    /** Unpaired duals re-walk the graph this often; live inner lamps still refresh every recalc. */
+    private static final int DUAL_REWALK_INTERVAL = 60;
+    /** Cheap Create lamp change poll between full recalcs. */
+    private static final int LAMP_POLL_INTERVAL = 2;
+
+    /** Maximum number of paired signal heads / route signals per RTC-400. */
+    public static final int MAX_HEADS = 4;
 
     private BlockPos attachedSignalPos;
     private long warmupStartedAt = -1L;
     private RTCSignalControllerMode mode = RTCSignalControllerMode.AUTOMATIC;
-    private BlockPos head1Pos;
-    private BlockPos head2Pos;
-    /** Create signal (or another RTC-400’s Create) that head 1 / main mimics. */
-    private BlockPos route1SignalPos;
-    /** Create signal (or another RTC-400’s Create) that head 2 / diverge mimics. */
-    private BlockPos route2SignalPos;
+    private final BlockPos[] headPositions = new BlockPos[MAX_HEADS];
+    /** Paired RTC-400 (preferred) or Create signal that each head (0..3) mimics. */
+    private final BlockPos[] routeSignalPositions = new BlockPos[MAX_HEADS];
     private boolean routesSwapped;
     private boolean headsSwapped;
     private boolean terminalEndIsClear = true;
 
-    private RTCSignalAspect head1Aspect = RTCSignalAspect.RED;
-    private RTCSignalAspect head2Aspect = RTCSignalAspect.RED;
+    private final RTCSignalAspect[] headAspects = {
+            RTCSignalAspect.RED, RTCSignalAspect.RED, RTCSignalAspect.RED, RTCSignalAspect.RED
+    };
     private RTCSignalControllerStatus status = RTCSignalControllerStatus.WAITING;
     private String diagnosticMessage = "Initializing";
     private String redReason = "";
@@ -63,15 +72,20 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
     private String selectedRoute = "NONE";
     private long lastCalcGameTime;
     private int lastRailwayVersion = -1;
+    private SignalEvaluation cachedDualEval;
+    private long lastDualWalkAt = -1L;
+    private boolean headsNeedApply = true;
+    private int lastLampSignature;
     private boolean statusGreen;
     private boolean statusAmber = true;
     private boolean statusRed;
     private boolean head1PairedLed;
     private boolean head2PairedLed;
     private boolean debugLogging;
+    /** When true, trains stop if the attached Create signal is red. */
+    private boolean aiStop = true;
     private String lastError = "";
-    private String head1BulbReport = "—";
-    private String head2BulbReport = "—";
+    private final String[] headBulbReports = { "—", "—", "—", "—" };
     private BlockPos nextSignalPos;
     private BlockPos secondSignalPos;
     private String boundaryUuid = "—";
@@ -116,15 +130,73 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
             return;
         }
         // Drive flashing-yellow blink every tick between expensive Create recalcs.
-        if (be.head1Aspect == RTCSignalAspect.FLASHING_YELLOW
-                || be.head2Aspect == RTCSignalAspect.FLASHING_YELLOW) {
+        if (be.hasFlashingHead()) {
             be.applyFlashingToHeads(level);
         }
         int phase = Math.floorMod(pos.getX() * 31 + pos.getZ() * 17 + pos.getY(), RECALC_INTERVAL);
-        if ((level.getGameTime() + phase) % RECALC_INTERVAL != 0) {
+        if ((level.getGameTime() + phase) % RECALC_INTERVAL == 0) {
+            be.serverRecalculate();
+            be.lastLampSignature = be.computeLampSignature();
             return;
         }
-        be.serverRecalculate();
+        // Between full recalcs, poll only the Create lamps this mast depends on so heads follow
+        // a train tripping the signal within a couple of ticks instead of up to a second later.
+        if ((level.getGameTime() + phase) % LAMP_POLL_INTERVAL == 0) {
+            int sig = be.computeLampSignature();
+            if (sig != be.lastLampSignature) {
+                be.serverRecalculate();
+                be.lastLampSignature = be.computeLampSignature();
+            }
+        }
+    }
+
+    /** Hash of every Create lamp / monitored RTC-400 aspect that feeds this mast's heads. */
+    private int computeLampSignature() {
+        if (level == null || attachedSignalPos == null) {
+            return 0;
+        }
+        int h = CreateRtcSignalAccess.quickLampCode(level, attachedSignalPos);
+        for (int i = 0; i < MAX_HEADS; i++) {
+            h = 31 * h + routeSourceCode(routeSignalPositions[i]);
+        }
+        if (isMultiHead() && cachedDualEval != null) {
+            h = 31 * h + walkLampCode(cachedDualEval.single());
+            h = 31 * h + walkLampCode(cachedDualEval.mainWalk());
+            h = 31 * h + walkLampCode(cachedDualEval.divergeWalk());
+            List<WalkOutcome> branches = cachedDualEval.branchWalks();
+            if (branches != null) {
+                for (WalkOutcome w : branches) {
+                    h = 31 * h + walkLampCode(w);
+                }
+            }
+        }
+        return h;
+    }
+
+    private int walkLampCode(WalkOutcome walk) {
+        if (walk == null || walk.nextPos() == null) {
+            return 0;
+        }
+        return routeSourceCode(walk.nextPos());
+    }
+
+    private int routeSourceCode(BlockPos target) {
+        if (target == null || level == null || !level.isLoaded(target)) {
+            return 0;
+        }
+        BlockEntity be = level.getBlockEntity(target);
+        if (be instanceof RTC400BlockEntity monitored && monitored != this) {
+            RTCSignalAspect a = monitored.getMonitoredAspect();
+            int code = a == null ? 0 : 1 + a.ordinal();
+            return code * 1000 + CreateRtcSignalAccess.quickLampCode(level, monitored.getAttachedSignalPos());
+        }
+        int code = CreateRtcSignalAccess.quickLampCode(level, target);
+        RTC400BlockEntity monitored = code != 0 ? findControllerForSignal(level, target) : null;
+        if (monitored != null && monitored != this) {
+            RTCSignalAspect a = monitored.getMonitoredAspect();
+            code = code * 1000 + (a == null ? 0 : 1 + a.ordinal());
+        }
+        return code;
     }
 
     public void setAttachedSignal(BlockPos signalPos) {
@@ -191,8 +263,7 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
         diagnosticMessage = reason;
         redReason = reason;
         status = RTCSignalControllerStatus.ERROR;
-        head1Aspect = RTCSignalAspect.RED;
-        head2Aspect = RTCSignalAspect.RED;
+        Arrays.fill(headAspects, RTCSignalAspect.RED);
         forceHeadsRed();
         updateLeds();
         syncToClient();
@@ -207,15 +278,10 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
             return;
         }
         lastCalcGameTime = level.getGameTime();
-        RTCSignalAspect prevHead1 = head1Aspect;
-        RTCSignalAspect prevHead2 = head2Aspect;
+        RTCSignalAspect[] prevAspects = Arrays.copyOf(headAspects, MAX_HEADS);
         RTCSignalControllerStatus prevStatus = status;
         String prevDiag = diagnosticMessage;
         String prevRed = redReason;
-        String prevLookahead = lookaheadDiag;
-        String prevTravel = travelDirection;
-        int prevFound = signalsFound;
-        boolean prevNextPow = nextSignalPowered;
 
         if (attachedSignalPos == null) {
             Direction mount = getMountDirection();
@@ -234,14 +300,16 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
             }
             return;
         }
+        if (attachedSignalPos != null && SignalRoleData.isZoneSignal(level, attachedSignalPos)) {
+            CreateRtcSignalAccess.restoreEntrySignal(level, attachedSignalPos);
+        }
         if (attachedSignalPos == null
                 || !CreateRtcSignalAccess.isCreateSignalBlock(level, attachedSignalPos)) {
-            head1Aspect = RTCSignalAspect.RED;
-            head2Aspect = RTCSignalAspect.RED;
+            Arrays.fill(headAspects, RTCSignalAspect.RED);
             status = RTCSignalControllerStatus.ERROR;
             diagnosticMessage = "No attached Create signal";
             redReason = diagnosticMessage;
-            if (prevHead1 != head1Aspect || prevHead2 != head2Aspect || prevStatus != status) {
+            if (!Arrays.equals(prevAspects, headAspects) || prevStatus != status) {
                 applyAspectsToHeads();
                 updateLeds();
                 setChanged();
@@ -250,96 +318,91 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
             return;
         }
 
-        // Default: nixie-mimic the attached Create signal. Dual-at-fork: each head copies its inner.
-        boolean wantDual = mode == RTCSignalControllerMode.DUAL_SIGNAL || head2Pos != null;
-        // Always take a cheap single walk first so pairing diverge never depends on dual budget alone.
-        SignalEvaluation singleEval = CreateRtcSignalAccess.evaluate(level, attachedSignalPos, false);
-        String singleMsg = singleEval.diagnostics() != null ? singleEval.diagnostics().message() : "";
-        boolean singleBudgetMiss = !singleEval.graphValid()
-                && singleMsg != null
-                && singleMsg.toLowerCase(java.util.Locale.ROOT).contains("budget");
-
-        if (singleBudgetMiss) {
-            // Tick saturated — keep last aspects, but never leave a newly paired diverge darker than main.
-            if (wantDual && head2Pos != null) {
-                head2Aspect = head1Aspect;
-            }
-            status = RTCSignalControllerStatus.OPERATIONAL;
-            diagnosticMessage = singleMsg;
-            redReason = "";
-        } else if (!singleEval.graphValid()) {
-            applyDiagnostics(singleEval.diagnostics());
-            head1Aspect = RTCSignalAspect.RED;
-            head2Aspect = RTCSignalAspect.RED;
+        // Mimic path: read the attached Create lamp only. Graph walks are reserved for unpaired
+        // multi-head auto-walk so yards with many RTC-400s do not saturate Create scan budget.
+        CreateRtcSignalAccess.MimicResult mimic = CreateRtcSignalAccess.readMimicAspect(level, attachedSignalPos);
+        if (mimic == null || !mimic.ok()) {
+            Arrays.fill(headAspects, RTCSignalAspect.RED);
             status = RTCSignalControllerStatus.ERROR;
-            diagnosticMessage = singleMsg == null || singleMsg.isEmpty()
-                    ? "Create signal evaluation failed" : singleMsg;
+            diagnosticMessage = mimic == null || mimic.message() == null || mimic.message().isEmpty()
+                    ? "Create signal unread" : mimic.message();
             redReason = diagnosticMessage;
             selectedRoute = "NONE";
-        } else if (wantDual) {
-            SignalEvaluation dualEval = CreateRtcSignalAccess.evaluate(level, attachedSignalPos, true);
-            String dualMsg = dualEval.diagnostics() != null ? dualEval.diagnostics().message() : "";
-            boolean dualOk = dualEval.graphValid();
-            boolean dualBudgetMiss = !dualOk && dualMsg != null
-                    && dualMsg.toLowerCase(java.util.Locale.ROOT).contains("budget");
-            if (dualOk) {
-                applyDiagnostics(dualEval.diagnostics());
-                createCurrent = dualEval.current();
-                WalkOutcome single = dualEval.single();
-                createNext = single.next();
-                createSecond = single.second();
-                nextSignalPos = single.nextPos();
-                secondSignalPos = single.secondPos();
-                junctionDetected = dualEval.junction() != null && dualEval.junction().junction();
-                branchCount = dualEval.junction() != null ? dualEval.junction().branchCount() : 0;
-                lastRailwayVersion = dualEval.railwayVersion();
-                lastError = "";
-                recalculateDual(dualEval);
-            } else {
-                // Dual walks missed budget/failed — mirror the successful single walk on both heads.
-                applyDiagnostics(singleEval.diagnostics());
-                createCurrent = singleEval.current();
-                WalkOutcome walk = singleEval.single();
-                createNext = walk.next();
-                createSecond = walk.second();
-                nextSignalPos = walk.nextPos();
-                secondSignalPos = walk.secondPos();
-                junctionDetected = singleEval.junction() != null && singleEval.junction().junction();
-                branchCount = singleEval.junction() != null ? singleEval.junction().branchCount() : 0;
-                lastRailwayVersion = singleEval.railwayVersion();
-                lastError = "";
-                boolean forcedFb = singleEval.diagnostics() != null
-                        && singleEval.diagnostics().createForcedRed();
-                RTCSignalAspect aspect = dualFallbackFromCreateLamp(singleEval.current(), forcedFb);
-                head1Aspect = aspect;
-                head2Aspect = aspect;
+        } else {
+            createSignalDetected = true;
+            createCurrent = mimic.aspect();
+            boolean forced = mimic.forcedRed();
+            boolean ownStop = forced || isCreateStopLamp(createCurrent);
+            boolean wantMulti = isMultiHead();
+            lastError = "";
+            if (!wantMulti) {
+                RTCSignalAspect aspect = RTCSignalAspectCalculator.mimicCreateApproach(createCurrent, forced);
+                Arrays.fill(headAspects, RTCSignalAspect.RED);
+                headAspects[0] = aspect;
                 selectedRoute = "MAIN";
                 status = RTCSignalControllerStatus.OPERATIONAL;
-                diagnosticMessage = dualBudgetMiss
-                        ? "dual budget fallback — Create lamp"
-                        : ("dual failed — Create lamp / " + dualMsg);
-                redReason = aspect == RTCSignalAspect.RED ? explainRed(singleEval, walk) : "";
+                diagnosticMessage = "mimic approach / " + createCurrent;
+                redReason = aspect == RTCSignalAspect.RED ? "Create signal stop" : "";
+            } else if (allPairedHeadsHaveRoutes()) {
+                applyPairedRouteAspects(forced, createCurrent,
+                        ownStop ? RTCSignalAspect.RED : RTCSignalAspect.GREEN);
+                applyHeadsSwapped();
+                selectedRoute = "PAIRED";
+                status = RTCSignalControllerStatus.OPERATIONAL;
+                diagnosticMessage = formatMultiDiagnostic("paired", createCurrent);
+                redReason = allPairedHeadsRed() ? "all routes stop" : "";
+            } else {
+                SignalEvaluation dualEval = resolveDualEvaluation();
+                String dualMsg = dualEval != null && dualEval.diagnostics() != null
+                        ? dualEval.diagnostics().message() : "";
+                boolean dualOk = dualEval != null && dualEval.graphValid();
+                boolean dualBudgetMiss = dualEval != null && !dualOk && dualMsg != null
+                        && dualMsg.toLowerCase(java.util.Locale.ROOT).contains("budget");
+                if (dualOk) {
+                    applyDiagnostics(dualEval.diagnostics());
+                    createCurrent = mimic.aspect();
+                    WalkOutcome single = dualEval.single();
+                    createNext = single.next();
+                    createSecond = single.second();
+                    nextSignalPos = single.nextPos();
+                    secondSignalPos = single.secondPos();
+                    junctionDetected = dualEval.junction() != null && dualEval.junction().junction();
+                    branchCount = dualEval.junction() != null ? dualEval.junction().branchCount() : 0;
+                    lastRailwayVersion = dualEval.railwayVersion();
+                    lastError = "";
+                    recalculateMultiHead(dualEval);
+                } else if (dualBudgetMiss) {
+                    if (hasPairedRoutes()) {
+                        applyPairedRouteAspects(forced, createCurrent, null);
+                        applyHeadsSwapped();
+                    }
+                    status = RTCSignalControllerStatus.OPERATIONAL;
+                    diagnosticMessage = dualMsg;
+                    redReason = "";
+                } else if (hasPairedRoutes()) {
+                    applyPairedRouteAspects(forced, createCurrent,
+                            dualFallbackFromCreateLamp(createCurrent, ownStop));
+                    applyHeadsSwapped();
+                    selectedRoute = "PAIRED";
+                    status = RTCSignalControllerStatus.OPERATIONAL;
+                    diagnosticMessage = "multi paired routes (walk fallback)";
+                    redReason = allPairedHeadsRed() ? "all routes stop" : "";
+                } else {
+                    RTCSignalAspect aspect = dualFallbackFromCreateLamp(createCurrent, ownStop);
+                    fillPairedHeads(aspect);
+                    selectedRoute = "MAIN";
+                    status = RTCSignalControllerStatus.OPERATIONAL;
+                    diagnosticMessage = "dual failed — Create lamp / " + dualMsg;
+                    redReason = aspect == RTCSignalAspect.RED ? "Create signal stop" : "";
+                }
             }
-        } else {
-            applyDiagnostics(singleEval.diagnostics());
-            createCurrent = singleEval.current();
-            WalkOutcome single = singleEval.single();
-            createNext = single.next();
-            createSecond = single.second();
-            nextSignalPos = single.nextPos();
-            secondSignalPos = single.secondPos();
-            junctionDetected = singleEval.junction() != null && singleEval.junction().junction();
-            branchCount = singleEval.junction() != null ? singleEval.junction().branchCount() : 0;
-            lastRailwayVersion = singleEval.railwayVersion();
-            lastError = "";
-            recalculateSingle(singleEval);
         }
         if (debugLogging && lastError != null && !lastError.isEmpty()) {
             com.gamearoosdevelopment.realistictrafficcontrol.ModRealisticTrafficControl.LOGGER.info(
                     "RTC-400 @ {}: {}", worldPosition, lastError);
         }
 
-        boolean aspectChanged = prevHead1 != head1Aspect || prevHead2 != head2Aspect;
+        boolean aspectChanged = !Arrays.equals(prevAspects, headAspects);
         boolean prevGreen = statusGreen;
         boolean prevAmber = statusAmber;
         boolean prevRedLed = statusRed;
@@ -349,23 +412,49 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
         boolean statusChanged = prevStatus != status
                 || !java.util.Objects.equals(prevDiag, diagnosticMessage)
                 || !java.util.Objects.equals(prevRed, redReason)
-                || !java.util.Objects.equals(prevLookahead, lookaheadDiag)
-                || !java.util.Objects.equals(prevTravel, travelDirection)
-                || prevFound != signalsFound
-                || prevNextPow != nextSignalPowered
                 || prevGreen != statusGreen
                 || prevAmber != statusAmber
                 || prevRedLed != statusRed
                 || prevH1Led != head1PairedLed
                 || prevH2Led != head2PairedLed;
-        // Always drive paired frames from the latest aspect (covers first pair + desync).
-        if (head1Pos != null || head2Pos != null) {
+        // Re-drive heads on every recalc. applyRtc400Aspect is a no-op when the head already
+        // shows this aspect, so this only repairs a head that was missed or overwritten.
+        if (hasAnyPairedHead()) {
             applyAspectsToHeads();
+            headsNeedApply = false;
         }
         if (aspectChanged || statusChanged) {
             setChanged();
             syncToClient();
         }
+    }
+
+    /**
+     * Unpaired multi-head: reuse the last graph walk and refresh inner lamps live.
+     * Full re-walk only on track edits, cache expiry, or first success.
+     */
+    private SignalEvaluation resolveDualEvaluation() {
+        int version = CreateRtcSignalAccess.currentRailwayVersion(level);
+        boolean cacheFresh = cachedDualEval != null && cachedDualEval.graphValid()
+                && lastRailwayVersion == version
+                && lastDualWalkAt >= 0L
+                && level.getGameTime() - lastDualWalkAt < DUAL_REWALK_INTERVAL;
+        if (cacheFresh) {
+            return cachedDualEval;
+        }
+        SignalEvaluation walked = CreateRtcSignalAccess.evaluate(level, attachedSignalPos, true);
+        if (walked.graphValid()) {
+            cachedDualEval = walked;
+            lastDualWalkAt = level.getGameTime();
+            lastRailwayVersion = walked.railwayVersion();
+            return walked;
+        }
+        String msg = walked.diagnostics() != null ? walked.diagnostics().message() : "";
+        boolean budgetMiss = msg != null && msg.toLowerCase(java.util.Locale.ROOT).contains("budget");
+        if (budgetMiss && cachedDualEval != null && cachedDualEval.graphValid()) {
+            return cachedDualEval;
+        }
+        return walked;
     }
 
     private void applyDiagnostics(Diagnostics d) {
@@ -403,48 +492,48 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
         // Single track: mimic Create, but Create “switch ahead” yellow → green so you don’t need
         // brass tunnels. Real stop (red / forced) still stops.
         RTCSignalAspect aspect = RTCSignalAspectCalculator.mimicCreateApproach(eval.current(), forced);
-        head1Aspect = aspect;
-        head2Aspect = head2Pos == null ? RTCSignalAspect.RED : head2Aspect;
+        Arrays.fill(headAspects, RTCSignalAspect.RED);
+        headAspects[0] = aspect;
         selectedRoute = "MAIN";
         status = !eval.graphValid() ? RTCSignalControllerStatus.ERROR : RTCSignalControllerStatus.OPERATIONAL;
         diagnosticMessage = eval.diagnostics().message() + " / mimic approach / " + walk.endReason();
         redReason = aspect == RTCSignalAspect.RED ? explainRed(eval, walk) : "";
     }
 
-    private void recalculateDual(SignalEvaluation eval) {
+    private void recalculateMultiHead(SignalEvaluation eval) {
         WalkOutcome walk = eval.single();
         nextSignalPos = walk.nextPos();
         secondSignalPos = walk.secondPos();
         createNext = walk.next();
         createSecond = walk.second();
 
-        boolean forced = eval.diagnostics() != null && eval.diagnostics().createForcedRed();
+        boolean forced = isCreateSignalForcedRed()
+                || (eval.diagnostics() != null && eval.diagnostics().createForcedRed());
+        CreateAspect ownLamp = createCurrent != null ? createCurrent : eval.current();
+        boolean ownStop = forced || isCreateStopLamp(ownLamp) || ownAttachedCreateIsStop();
+        boolean hasPaired = hasPairedRoutes();
+        List<WalkOutcome> branchWalks = eval.branchWalks() == null ? List.of() : eval.branchWalks();
+        boolean hasForkBranches = eval.junction() != null && eval.junction().junction()
+                && (!branchWalks.isEmpty()
+                        || (eval.junction().mainBranch() != null && eval.junction().divergeBranch() != null));
 
-        boolean hasPairedRoutes = route1SignalPos != null || route2SignalPos != null;
         // No resolved fork branches: use paired route signals if set, else mirror Create lamp.
-        if (eval.junction() == null || !eval.junction().junction()
-                || eval.junction().mainBranch() == null || eval.junction().divergeBranch() == null) {
-            if (hasPairedRoutes) {
-                applyPairedRouteAspects(forced, eval.current());
+        if (!hasForkBranches) {
+            if (hasPaired) {
+                applyPairedRouteAspects(forced, ownLamp,
+                        ownStop ? RTCSignalAspect.RED : RTCSignalAspect.GREEN);
+                applyHeadsSwapped();
                 selectedRoute = "PAIRED";
                 status = RTCSignalControllerStatus.OPERATIONAL;
-                diagnosticMessage = "dual paired routes M=" + head1Aspect + " D=" + head2Aspect;
-                redReason = (head1Aspect == RTCSignalAspect.RED && head2Aspect == RTCSignalAspect.RED)
-                        ? "both routes stop" : "";
-                if (headsSwapped) {
-                    RTCSignalAspect tmp = head1Aspect;
-                    head1Aspect = head2Aspect;
-                    head2Aspect = tmp;
-                }
+                diagnosticMessage = formatMultiDiagnostic("paired", ownLamp);
+                redReason = allPairedHeadsRed() ? "all routes stop" : "";
                 return;
             }
-            RTCSignalAspect aspect = dualFallbackFromCreateLamp(eval.current(),
-                    forced || ownAttachedCreateIsStop());
-            head1Aspect = aspect;
-            head2Aspect = aspect;
+            RTCSignalAspect aspect = dualFallbackFromCreateLamp(ownLamp, ownStop);
+            fillPairedHeads(aspect);
             selectedRoute = "MAIN";
             status = RTCSignalControllerStatus.OPERATIONAL;
-            diagnosticMessage = eval.diagnostics().message() + " / dual lamp fallback / " + walk.endReason();
+            diagnosticMessage = eval.diagnostics().message() + " / multi lamp fallback / " + walk.endReason();
             redReason = aspect == RTCSignalAspect.RED ? explainRed(eval, walk) : "";
             return;
         }
@@ -455,8 +544,8 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
                     auth.otherConflict(), auth.reason() + "+swapped");
         }
 
-        WalkOutcome mainWalk = eval.mainWalk();
-        WalkOutcome divWalk = eval.divergeWalk();
+        WalkOutcome mainWalk = branchWalks.isEmpty() ? eval.mainWalk() : branchWalks.get(0);
+        WalkOutcome divWalk = branchWalks.size() >= 2 ? branchWalks.get(1) : eval.divergeWalk();
         if (routesSwapped) {
             WalkOutcome tmp = mainWalk;
             mainWalk = divWalk;
@@ -467,30 +556,29 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
         createNext = mainWalk.next();
         createSecond = mainWalk.second();
 
-        // Dual: prefer explicitly paired route Create signals; else walk-copy inners.
-        // This mast’s own Create red/forced → both stop (not only signals ahead).
-        if (forced || isCreateStopLamp(eval.current()) || ownAttachedCreateIsStop()) {
-            head1Aspect = RTCSignalAspect.RED;
-            head2Aspect = RTCSignalAspect.RED;
+        // Multi-head (1–4): this mast’s own Create red/forced → all stop.
+        // Otherwise each head prefers its explicitly paired RTC-400/Create signal, then auto-walks its branch.
+        if (ownStop) {
+            Arrays.fill(headAspects, RTCSignalAspect.RED);
         } else {
-            BlockPos r1 = route1SignalPos;
-            BlockPos r2 = route2SignalPos;
-            if (routesSwapped) {
-                BlockPos tmp = r1;
-                r1 = r2;
-                r2 = tmp;
+            for (int i = 0; i < MAX_HEADS; i++) {
+                BlockPos routePos = getEffectiveRouteSignalPos(i);
+                RTCSignalAspect paired = aspectFromPairedRouteSignal(routePos);
+                if (paired != null) {
+                    headAspects[i] = paired;
+                    continue;
+                }
+                WalkOutcome branchWalk = getEffectiveBranchWalk(i, mainWalk, divWalk, branchWalks);
+                if (branchWalk != null) {
+                    headAspects[i] = copyInnerRouteAspect(ownLamp, branchWalk, eval.graphValid());
+                } else {
+                    headAspects[i] = RTCSignalAspect.RED;
+                }
             }
-            RTCSignalAspect pairedMain = aspectFromPairedRouteSignal(r1);
-            RTCSignalAspect pairedDiv = aspectFromPairedRouteSignal(r2);
-            head1Aspect = pairedMain != null
-                    ? pairedMain
-                    : copyInnerRouteAspect(CreateAspect.GREEN, mainWalk, eval.graphValid());
-            head2Aspect = pairedDiv != null
-                    ? pairedDiv
-                    : copyInnerRouteAspect(CreateAspect.GREEN, divWalk, eval.graphValid());
         }
+
         if (auth.idle()) {
-            selectedRoute = "IDLE";
+            selectedRoute = hasPaired ? "PAIRED" : "IDLE";
         } else if (auth.resolved() && auth.mainAuthorized()) {
             selectedRoute = "MAIN";
         } else if (auth.resolved() && auth.divergeAuthorized()) {
@@ -499,18 +587,63 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
             selectedRoute = "NONE";
         }
         status = !eval.graphValid() ? RTCSignalControllerStatus.ERROR : RTCSignalControllerStatus.OPERATIONAL;
-        diagnosticMessage = "fork lamp=" + eval.current() + " M=" + head1Aspect + " D=" + head2Aspect;
-        redReason = (head1Aspect == RTCSignalAspect.RED && head2Aspect == RTCSignalAspect.RED)
-                ? "both routes stop"
-                : "";
+        diagnosticMessage = formatMultiDiagnostic("fork", ownLamp);
+        redReason = allPairedHeadsRed() ? "all routes stop" : "";
+        applyHeadsSwapped();
+    }
+
+    private WalkOutcome getEffectiveBranchWalk(int headIndex, WalkOutcome mainWalk, WalkOutcome divWalk,
+            List<WalkOutcome> branchWalks) {
+        if (headIndex == 0) {
+            return mainWalk;
+        }
+        if (headIndex == 1) {
+            return divWalk;
+        }
+        if (branchWalks != null && headIndex < branchWalks.size()) {
+            return branchWalks.get(headIndex);
+        }
+        return null;
+    }
+
+    private BlockPos getEffectiveRouteSignalPos(int headIndex) {
+        if (routesSwapped && headIndex == 0) {
+            return routeSignalPositions[1];
+        }
+        if (routesSwapped && headIndex == 1) {
+            return routeSignalPositions[0];
+        }
+        return routeSignalPositions[headIndex];
+    }
+
+    private void applyHeadsSwapped() {
         if (headsSwapped) {
-            RTCSignalAspect tmp = head1Aspect;
-            head1Aspect = head2Aspect;
-            head2Aspect = tmp;
+            RTCSignalAspect tmp = headAspects[0];
+            headAspects[0] = headAspects[1];
+            headAspects[1] = tmp;
         }
     }
 
-    /** Dual mast when routes are unknown — mirror Create, never approach-green. */
+    private void fillPairedHeads(RTCSignalAspect aspect) {
+        Arrays.fill(headAspects, RTCSignalAspect.RED);
+        for (int i = 0; i < MAX_HEADS; i++) {
+            if (headPositions[i] != null || i < 2) {
+                headAspects[i] = aspect;
+            }
+        }
+    }
+
+    private String formatMultiDiagnostic(String label, CreateAspect lamp) {
+        StringBuilder sb = new StringBuilder(label).append(" lamp=").append(lamp);
+        for (int i = 0; i < MAX_HEADS; i++) {
+            if (headPositions[i] != null || routeSignalPositions[i] != null || i < 2) {
+                sb.append(" H").append(i + 1).append('=').append(headAspects[i]);
+            }
+        }
+        return sb.toString();
+    }
+
+    /** Dual/multi mast when routes are unknown — mirror Create, never approach-green. */
     private static RTCSignalAspect dualFallbackFromCreateLamp(CreateAspect lamp, boolean forced) {
         if (forced || lamp == CreateAspect.RED || lamp == CreateAspect.INVALID
                 || lamp == CreateAspect.UNKNOWN) {
@@ -522,27 +655,28 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
         return RTCSignalAspect.GREEN;
     }
 
-    private void applyPairedRouteAspects(boolean forced, CreateAspect lamp) {
+    private void applyPairedRouteAspects(boolean forced, CreateAspect lamp, RTCSignalAspect unpairedDefault) {
         if (forced || isCreateStopLamp(lamp) || ownAttachedCreateIsStop()) {
-            head1Aspect = RTCSignalAspect.RED;
-            head2Aspect = RTCSignalAspect.RED;
+            Arrays.fill(headAspects, RTCSignalAspect.RED);
             return;
         }
-        BlockPos r1 = route1SignalPos;
-        BlockPos r2 = route2SignalPos;
-        if (routesSwapped) {
-            BlockPos tmp = r1;
-            r1 = r2;
-            r2 = tmp;
+        for (int i = 0; i < MAX_HEADS; i++) {
+            RTCSignalAspect paired = aspectFromPairedRouteSignal(getEffectiveRouteSignalPos(i));
+            if (paired != null) {
+                headAspects[i] = paired;
+            } else if (unpairedDefault != null) {
+                headAspects[i] = (headPositions[i] != null || i < 2) ? unpairedDefault : RTCSignalAspect.RED;
+            }
         }
-        RTCSignalAspect pairedMain = aspectFromPairedRouteSignal(r1);
-        RTCSignalAspect pairedDiv = aspectFromPairedRouteSignal(r2);
-        head1Aspect = pairedMain != null ? pairedMain : RTCSignalAspect.GREEN;
-        head2Aspect = pairedDiv != null ? pairedDiv : RTCSignalAspect.GREEN;
     }
 
     private static boolean isCreateStopLamp(CreateAspect lamp) {
         return lamp == CreateAspect.RED || lamp == CreateAspect.INVALID || lamp == CreateAspect.UNKNOWN;
+    }
+
+    private boolean isCreateSignalForcedRed() {
+        return level != null && attachedSignalPos != null && level.isLoaded(attachedSignalPos)
+                && CreateRtcSignalAccess.isCreateSignalPowered(level, attachedSignalPos);
     }
 
     /** True when this controller’s attached Create block itself is stop (not only ahead). */
@@ -558,24 +692,90 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
     }
 
     /**
-     * Aspect from a paired Create / RTC-400:
-     * Create block red → red; otherwise use the monitored RTC-400’s aspect (can be green).
+     * Aspect exposed when another RTC-400 monitors this controller.
+     * Single-head returns head 1; multi-head returns the most permissive paired head aspect
+     * so a junction ahead with at least one clear exit reports clear instead of hiding behind head 1.
      */
-    private RTCSignalAspect aspectFromPairedRouteSignal(BlockPos signalPos) {
-        if (signalPos == null || level == null || !level.isLoaded(signalPos)) {
+    public RTCSignalAspect getMonitoredAspect() {
+        if (!isMultiHead()) {
+            return headAspects[0];
+        }
+        RTCSignalAspect best = null;
+        for (int i = 0; i < MAX_HEADS; i++) {
+            if (headPositions[i] == null) {
+                continue;
+            }
+            RTCSignalAspect a = headAspects[i];
+            if (a != null && (best == null || aspectRank(a) > aspectRank(best))) {
+                best = a;
+            }
+        }
+        return best != null ? best : headAspects[0];
+    }
+
+    /** True when every in-use head is red (single-head: head 1). */
+    public boolean isAllHeadsRed() {
+        return everyRelevantHeadIs(RTCSignalAspect.RED);
+    }
+
+    /** True when every in-use head is green (single-head: head 1). */
+    public boolean isAllHeadsGreen() {
+        return everyRelevantHeadIs(RTCSignalAspect.GREEN);
+    }
+
+    private boolean everyRelevantHeadIs(RTCSignalAspect want) {
+        if (!isMultiHead()) {
+            return headAspects[0] == want;
+        }
+        boolean any = false;
+        for (int i = 0; i < MAX_HEADS; i++) {
+            if (headPositions[i] == null && i >= 2) {
+                continue;
+            }
+            any = true;
+            if (headAspects[i] != want) {
+                return false;
+            }
+        }
+        return any || headAspects[0] == want;
+    }
+
+    private static int aspectRank(RTCSignalAspect aspect) {
+        return switch (aspect) {
+            case GREEN -> 3;
+            case FLASHING_YELLOW -> 2;
+            case YELLOW -> 1;
+            case RED -> 0;
+        };
+    }
+
+    /**
+     * Aspect from a paired RTC-400 (preferred, stored directly) or Create signal:
+     * Create block red → red; otherwise use the monitored RTC-400’s displayed aspect.
+     */
+    private RTCSignalAspect aspectFromPairedRouteSignal(BlockPos targetPos) {
+        if (targetPos == null || level == null || !level.isLoaded(targetPos)) {
             return null;
         }
-        if (!CreateRtcSignalAccess.isCreateSignalBlock(level, signalPos)) {
+        BlockEntity be = level.getBlockEntity(targetPos);
+        if (be instanceof RTC400BlockEntity monitored && monitored != this) {
+            if (monitored.ownAttachedCreateIsStop()) {
+                return RTCSignalAspect.RED;
+            }
+            RTCSignalAspect allowed = monitored.getMonitoredAspect();
+            return allowed != null ? allowed : RTCSignalAspect.RED;
+        }
+        if (!CreateRtcSignalAccess.isCreateSignalBlock(level, targetPos)) {
             return null;
         }
-        CreateRtcSignalAccess.MimicResult mimic = CreateRtcSignalAccess.readMimicAspect(level, signalPos);
+        CreateRtcSignalAccess.MimicResult mimic = CreateRtcSignalAccess.readMimicAspect(level, targetPos);
         if (mimic != null && mimic.ok()
                 && (mimic.forcedRed() || isCreateStopLamp(mimic.aspect()))) {
             return RTCSignalAspect.RED;
         }
-        RTC400BlockEntity monitored = findControllerForSignal(level, signalPos);
+        RTC400BlockEntity monitored = findControllerForSignal(level, targetPos);
         if (monitored != null && monitored != this) {
-            RTCSignalAspect allowed = monitored.getHead1Aspect();
+            RTCSignalAspect allowed = monitored.getMonitoredAspect();
             if (allowed != null) {
                 return allowed;
             }
@@ -583,7 +783,7 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
         if (mimic == null || !mimic.ok()) {
             return RTCSignalAspect.RED;
         }
-        return RTCSignalAspectCalculator.mimicCreate(mimic.aspect());
+        return RTCSignalAspectCalculator.mimicCreateApproach(mimic.aspect(), mimic.forcedRed());
     }
 
     private RTCSignalAspect aspectFromWalk(CreateAspect current, WalkOutcome walk, boolean graphValid) {
@@ -606,7 +806,8 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
     }
 
     /**
-     * Dual-ahead: mimic the next Create lamp on this route (its own red counts), else end-of-track.
+     * Dual/multi-ahead: mimic the next Create lamp (or its attached RTC-400) on this route;
+     * its own red counts, else end-of-track.
      */
     private RTCSignalAspect copyInnerRouteAspect(CreateAspect current, WalkOutcome walk, boolean graphValid) {
         if (!graphValid || walk == null) {
@@ -619,11 +820,19 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
         if (innerPos != null && level != null && level.isLoaded(innerPos)
                 && CreateRtcSignalAccess.isCreateSignalBlock(level, innerPos)) {
             CreateRtcSignalAccess.MimicResult mimic = CreateRtcSignalAccess.readMimicAspect(level, innerPos);
-            if (mimic != null && mimic.ok()) {
-                if (mimic.forcedRed() || isCreateStopLamp(mimic.aspect())) {
-                    return RTCSignalAspect.RED;
+            if (mimic != null && mimic.ok()
+                    && (mimic.forcedRed() || isCreateStopLamp(mimic.aspect()))) {
+                return RTCSignalAspect.RED;
+            }
+            RTC400BlockEntity monitored = findControllerForSignal(level, innerPos);
+            if (monitored != null && monitored != this) {
+                RTCSignalAspect allowed = monitored.getMonitoredAspect();
+                if (allowed != null) {
+                    return allowed;
                 }
-                return RTCSignalAspectCalculator.mimicCreate(mimic.aspect());
+            }
+            if (mimic != null && mimic.ok()) {
+                return RTCSignalAspectCalculator.mimicCreateApproach(mimic.aspect(), mimic.forcedRed());
             }
         }
         CreateAspect next = walk.next();
@@ -640,7 +849,7 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
         if (isCreateStopLamp(next)) {
             return RTCSignalAspect.RED;
         }
-        return RTCSignalAspectCalculator.mimicCreate(next);
+        return RTCSignalAspectCalculator.mimicCreateApproach(next, false);
     }
 
     private static boolean isCreatePermissive(CreateAspect current) {
@@ -709,17 +918,82 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
         if (level == null || level.isClientSide) {
             return;
         }
-        applyAspectToHead(head1Pos, head1Aspect);
-        applyAspectToHead(head2Pos, head2Aspect);
+        for (int i = 0; i < MAX_HEADS; i++) {
+            applyAspectToHead(headPositions[i], headAspects[i]);
+        }
     }
 
     private void applyFlashingToHeads(Level level) {
-        if (head1Aspect == RTCSignalAspect.FLASHING_YELLOW) {
-            applyAspectToHead(head1Pos, head1Aspect);
+        for (int i = 0; i < MAX_HEADS; i++) {
+            if (headAspects[i] == RTCSignalAspect.FLASHING_YELLOW) {
+                applyAspectToHead(headPositions[i], headAspects[i]);
+            }
         }
-        if (head2Aspect == RTCSignalAspect.FLASHING_YELLOW) {
-            applyAspectToHead(head2Pos, head2Aspect);
+    }
+
+    private boolean hasFlashingHead() {
+        for (int i = 0; i < MAX_HEADS; i++) {
+            if (headAspects[i] == RTCSignalAspect.FLASHING_YELLOW) {
+                return true;
+            }
         }
+        return false;
+    }
+
+    public boolean isMultiHead() {
+        if (mode == RTCSignalControllerMode.DUAL_SIGNAL) {
+            return true;
+        }
+        for (int i = 1; i < MAX_HEADS; i++) {
+            if (headPositions[i] != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasAnyPairedHead() {
+        for (int i = 0; i < MAX_HEADS; i++) {
+            if (headPositions[i] != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasPairedRoutes() {
+        for (int i = 0; i < MAX_HEADS; i++) {
+            if (routeSignalPositions[i] != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean allPairedHeadsHaveRoutes() {
+        boolean any = false;
+        for (int i = 0; i < MAX_HEADS; i++) {
+            if (headPositions[i] != null) {
+                any = true;
+                if (getEffectiveRouteSignalPos(i) == null) {
+                    return false;
+                }
+            }
+        }
+        return any;
+    }
+
+    private boolean allPairedHeadsRed() {
+        boolean any = false;
+        for (int i = 0; i < MAX_HEADS; i++) {
+            if (headPositions[i] != null || i < 2) {
+                any = true;
+                if (headAspects[i] != RTCSignalAspect.RED) {
+                    return false;
+                }
+            }
+        }
+        return any;
     }
 
     private void applyAspectToHead(BlockPos headPos, RTCSignalAspect aspect) {
@@ -733,11 +1007,10 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
         }
         light.setRtc400Controller(worldPosition);
         String bulbs = describeInstalledBulbs(light);
-        if (headPos.equals(head1Pos)) {
-            head1BulbReport = bulbs;
-        }
-        if (headPos.equals(head2Pos)) {
-            head2BulbReport = bulbs;
+        for (int i = 0; i < MAX_HEADS; i++) {
+            if (headPos.equals(headPositions[i])) {
+                headBulbReports[i] = bulbs;
+            }
         }
 
         boolean flashOn = aspect != RTCSignalAspect.FLASHING_YELLOW
@@ -768,10 +1041,10 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
     }
 
     private void forceHeadsRed() {
-        applyAspectToHead(head1Pos, RTCSignalAspect.RED);
-        applyAspectToHead(head2Pos, RTCSignalAspect.RED);
-        clearExternalOn(head1Pos);
-        clearExternalOn(head2Pos);
+        for (int i = 0; i < MAX_HEADS; i++) {
+            applyAspectToHead(headPositions[i], RTCSignalAspect.RED);
+            clearExternalOn(headPositions[i]);
+        }
     }
 
     private void clearExternalOn(BlockPos headPos) {
@@ -788,30 +1061,26 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
         if (level == null) {
             return;
         }
-        if (head1Pos != null) {
-            RTCSignalPairingManager.release(level.dimension(), head1Pos, worldPosition);
-            clearExternalOn(head1Pos);
-            head1Pos = null;
+        for (int i = 0; i < MAX_HEADS; i++) {
+            if (headPositions[i] != null) {
+                RTCSignalPairingManager.release(level.dimension(), headPositions[i], worldPosition);
+                clearExternalOn(headPositions[i]);
+                headPositions[i] = null;
+            }
+            routeSignalPositions[i] = null;
         }
-        if (head2Pos != null) {
-            RTCSignalPairingManager.release(level.dimension(), head2Pos, worldPosition);
-            clearExternalOn(head2Pos);
-            head2Pos = null;
-        }
-        route1SignalPos = null;
-        route2SignalPos = null;
     }
 
     private void updateLeds() {
-        head1PairedLed = head1Pos != null;
-        head2PairedLed = head2Pos != null;
+        head1PairedLed = headPositions[0] != null;
+        head2PairedLed = headPositions[1] != null || headPositions[2] != null || headPositions[3] != null;
         statusGreen = status == RTCSignalControllerStatus.OPERATIONAL;
         statusAmber = status == RTCSignalControllerStatus.WAITING;
         statusRed = status == RTCSignalControllerStatus.ERROR;
     }
 
     public boolean linkHead(RTCSignalPairingManager.LinkHead which, BlockPos headPos, UUID playerId) {
-        if (level == null || headPos == null || headPos.equals(worldPosition)) {
+        if (level == null || which == null || headPos == null || headPos.equals(worldPosition)) {
             return false;
         }
         if (!(level.getBlockEntity(headPos) instanceof TrafficLightBlockEntity)) {
@@ -820,7 +1089,8 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
         if (RTCSignalPairingManager.isOwnedByOther(level, headPos, worldPosition)) {
             return false;
         }
-        BlockPos previous = which == RTCSignalPairingManager.LinkHead.HEAD_1 ? head1Pos : head2Pos;
+        int idx = which.zeroIndex();
+        BlockPos previous = headPositions[idx];
         if (previous != null) {
             RTCSignalPairingManager.release(level.dimension(), previous, worldPosition);
             clearExternalOn(previous);
@@ -828,83 +1098,83 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
         if (!RTCSignalPairingManager.claimOrStealStale(level, headPos, worldPosition)) {
             return false;
         }
-        if (which == RTCSignalPairingManager.LinkHead.HEAD_1) {
-            head1Pos = headPos.immutable();
-        } else {
-            head2Pos = headPos.immutable();
-        }
+        headPositions[idx] = headPos.immutable();
         TrafficLightBlockEntity light = (TrafficLightBlockEntity) level.getBlockEntity(headPos);
         light.setRtc400Controller(worldPosition);
+        headsNeedApply = true;
+        cachedDualEval = null;
         updateLeds();
         setChanged();
         // Recalc first so diverge/main get real Clear/Approach aspects — do not leave the new
         // head stuck on fail-safe red when the junction is idle/clear.
         serverRecalculate();
+        applyAspectsToHeads();
         syncToClient();
         return true;
     }
 
     public void unlinkHead(RTCSignalPairingManager.LinkHead which) {
-        if (level == null) {
+        if (level == null || which == null) {
             return;
         }
-        if (which == RTCSignalPairingManager.LinkHead.HEAD_1 && head1Pos != null) {
-            RTCSignalPairingManager.release(level.dimension(), head1Pos, worldPosition);
-            clearExternalOn(head1Pos);
-            head1Pos = null;
-        } else if (which == RTCSignalPairingManager.LinkHead.HEAD_2 && head2Pos != null) {
-            RTCSignalPairingManager.release(level.dimension(), head2Pos, worldPosition);
-            clearExternalOn(head2Pos);
-            head2Pos = null;
+        int idx = which.zeroIndex();
+        if (headPositions[idx] != null) {
+            RTCSignalPairingManager.release(level.dimension(), headPositions[idx], worldPosition);
+            clearExternalOn(headPositions[idx]);
+            headPositions[idx] = null;
         }
+        headAspects[idx] = RTCSignalAspect.RED;
+        cachedDualEval = null;
+        headsNeedApply = true;
         updateLeds();
         setChanged();
         syncToClient();
     }
 
     public void swapHeads() {
-        BlockPos tmp = head1Pos;
-        head1Pos = head2Pos;
-        head2Pos = tmp;
+        BlockPos tmp = headPositions[0];
+        headPositions[0] = headPositions[1];
+        headPositions[1] = tmp;
         headsSwapped = !headsSwapped;
         setChanged();
         syncToClient();
     }
 
     public void swapRoutes() {
-        BlockPos tmp = route1SignalPos;
-        route1SignalPos = route2SignalPos;
-        route2SignalPos = tmp;
+        BlockPos tmp = routeSignalPositions[0];
+        routeSignalPositions[0] = routeSignalPositions[1];
+        routeSignalPositions[1] = tmp;
         routesSwapped = !routesSwapped;
         setChanged();
         syncToClient();
     }
 
     /**
-     * Pair a Create signal (or another RTC-400’s attached Create) as the aspect source for a dual head.
+     * Pair another RTC-400 (preferred, stored directly) or a Create signal as the aspect source
+     * for one of the 4 heads.
      */
-    public boolean linkRouteSignal(RTCSignalPairingManager.LinkHead which, BlockPos signalPos) {
-        if (level == null || signalPos == null || signalPos.equals(worldPosition)) {
+    public boolean linkRouteSignal(RTCSignalPairingManager.LinkHead which, BlockPos targetPos) {
+        if (level == null || which == null || targetPos == null || targetPos.equals(worldPosition)) {
             return false;
         }
-        BlockPos createPos = resolveCreateSignalPos(signalPos);
-        if (createPos == null) {
+        BlockPos stored = resolveRouteTargetPos(targetPos);
+        if (stored == null) {
             return false;
         }
-        if (attachedSignalPos != null && createPos.equals(attachedSignalPos)) {
-            return false; // don't pair this mast’s own Create as a route source
+        // Reject this mast's own Create signal or an RTC-400 attached to the same Create signal.
+        if (attachedSignalPos != null && isSameRouteTarget(level, stored, attachedSignalPos)) {
+            return false;
         }
-        if (which == RTCSignalPairingManager.LinkHead.HEAD_1) {
-            if (route2SignalPos != null && route2SignalPos.equals(createPos)) {
-                route2SignalPos = null;
+        int idx = which.zeroIndex();
+        for (int i = 0; i < MAX_HEADS; i++) {
+            if (i != idx && routeSignalPositions[i] != null
+                    && isSameRouteTarget(level, routeSignalPositions[i], stored)) {
+                routeSignalPositions[i] = null;
             }
-            route1SignalPos = createPos.immutable();
-        } else {
-            if (route1SignalPos != null && route1SignalPos.equals(createPos)) {
-                route1SignalPos = null;
-            }
-            route2SignalPos = createPos.immutable();
         }
+        routeSignalPositions[idx] = stored.immutable();
+        cachedDualEval = null;
+        headsNeedApply = true;
         setChanged();
         serverRecalculate();
         syncToClient();
@@ -912,45 +1182,106 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
     }
 
     public void unlinkRouteSignal(RTCSignalPairingManager.LinkHead which) {
-        if (which == RTCSignalPairingManager.LinkHead.HEAD_1) {
-            route1SignalPos = null;
-        } else {
-            route2SignalPos = null;
+        if (which == null) {
+            return;
         }
+        routeSignalPositions[which.zeroIndex()] = null;
+        cachedDualEval = null;
+        headsNeedApply = true;
         setChanged();
         syncToClient();
     }
 
-    /** Create signal at pos, or attached Create of an RTC-400 at pos. */
-    private BlockPos resolveCreateSignalPos(BlockPos pos) {
-        if (CreateRtcSignalAccess.isCreateSignalBlock(level, pos)) {
-            return pos.immutable();
+    /** True if two positions refer to the same RTC-400 / Create signal pair. */
+    public static boolean isSameRouteTarget(Level level, BlockPos a, BlockPos b) {
+        if (a == null || b == null) {
+            return false;
+        }
+        if (a.equals(b)) {
+            return true;
+        }
+        if (level == null) {
+            return false;
+        }
+        BlockPos createA = attachedCreateOf(level, a);
+        BlockPos createB = attachedCreateOf(level, b);
+        if (createA != null && createA.equals(b)) {
+            return true;
+        }
+        if (createB != null && createB.equals(a)) {
+            return true;
+        }
+        return createA != null && createA.equals(createB);
+    }
+
+    private static BlockPos attachedCreateOf(Level level, BlockPos pos) {
+        if (pos == null || !level.isLoaded(pos)) {
+            return null;
         }
         BlockEntity be = level.getBlockEntity(pos);
+        if (be instanceof RTC400BlockEntity rtc) {
+            return rtc.getAttachedSignalPos();
+        }
+        return null;
+    }
+
+    /** Store an RTC-400 directly when clicked; otherwise store the Create signal block. */
+    private BlockPos resolveRouteTargetPos(BlockPos pos) {
+        BlockEntity be = level.getBlockEntity(pos);
         if (be instanceof RTC400BlockEntity other && other != this) {
-            BlockPos attached = other.getAttachedSignalPos();
-            if (attached != null && CreateRtcSignalAccess.isCreateSignalBlock(level, attached)) {
-                return attached.immutable();
-            }
+            return other.getBlockPos().immutable();
+        }
+        if (CreateRtcSignalAccess.isCreateSignalBlock(level, pos)) {
+            return pos.immutable();
         }
         return null;
     }
 
     public void setMode(RTCSignalControllerMode mode) {
         this.mode = mode == null ? RTCSignalControllerMode.AUTOMATIC : mode;
+        cachedDualEval = null;
+        headsNeedApply = true;
         setChanged();
         syncToClient();
     }
 
     // --- GUI accessors ---
     public RTCSignalControllerMode getMode() { return mode; }
-    public RTCSignalAspect getHead1Aspect() { return head1Aspect; }
-    public RTCSignalAspect getHead2Aspect() { return head2Aspect; }
+    public RTCSignalAspect getHead1Aspect() { return headAspects[0]; }
+    public RTCSignalAspect getHead2Aspect() { return headAspects[1]; }
+    public RTCSignalAspect getHead3Aspect() { return headAspects[2]; }
+    public RTCSignalAspect getHead4Aspect() { return headAspects[3]; }
+    public RTCSignalAspect getHeadAspect(int index) {
+        return index >= 0 && index < MAX_HEADS ? headAspects[index] : RTCSignalAspect.RED;
+    }
     public RTCSignalControllerStatus getStatus() { return status; }
-    public BlockPos getHead1Pos() { return head1Pos; }
-    public BlockPos getHead2Pos() { return head2Pos; }
-    public BlockPos getRoute1SignalPos() { return route1SignalPos; }
-    public BlockPos getRoute2SignalPos() { return route2SignalPos; }
+    public BlockPos getHead1Pos() { return headPositions[0]; }
+    public BlockPos getHead2Pos() { return headPositions[1]; }
+    public BlockPos getHead3Pos() { return headPositions[2]; }
+    public BlockPos getHead4Pos() { return headPositions[3]; }
+    public BlockPos getHeadPos(int index) {
+        return index >= 0 && index < MAX_HEADS ? headPositions[index] : null;
+    }
+
+    @Override
+    public boolean ownsHead(BlockPos headPos) {
+        if (headPos == null) {
+            return false;
+        }
+        for (int i = 0; i < MAX_HEADS; i++) {
+            if (headPos.equals(headPositions[i])) {
+                return true;
+            }
+        }
+        return false;
+    }
+    public BlockPos getRoute1SignalPos() { return routeSignalPositions[0]; }
+    public BlockPos getRoute2SignalPos() { return routeSignalPositions[1]; }
+    public BlockPos getRoute3SignalPos() { return routeSignalPositions[2]; }
+    public BlockPos getRoute4SignalPos() { return routeSignalPositions[3]; }
+    public BlockPos getRouteSignalPos(int index) {
+        return index >= 0 && index < MAX_HEADS ? routeSignalPositions[index] : null;
+    }
     public String getDiagnosticMessage() { return diagnosticMessage; }
     public String getRedReason() { return redReason; }
     public CreateAspect getCreateCurrent() { return createCurrent; }
@@ -969,8 +1300,10 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
     public boolean isTerminalEndIsClear() { return terminalEndIsClear; }
     public boolean isDebugLogging() { return debugLogging; }
     public String getLastError() { return lastError; }
-    public String getHead1BulbReport() { return head1BulbReport; }
-    public String getHead2BulbReport() { return head2BulbReport; }
+    public String getHead1BulbReport() { return headBulbReports[0]; }
+    public String getHead2BulbReport() { return headBulbReports[1]; }
+    public String getHead3BulbReport() { return headBulbReports[2]; }
+    public String getHead4BulbReport() { return headBulbReports[3]; }
     public BlockPos getNextSignalPos() { return nextSignalPos; }
     public BlockPos getSecondSignalPos() { return secondSignalPos; }
     public String getBoundaryUuid() { return boundaryUuid; }
@@ -1003,10 +1336,19 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
         setChanged();
     }
 
+    public boolean isAiStop() {
+        return aiStop;
+    }
+
+    public void setAiStop(boolean value) {
+        this.aiStop = value;
+        setChanged();
+    }
+
     private void syncToClient() {
         if (level != null && !level.isClientSide) {
             BlockState state = getBlockState();
-            level.sendBlockUpdated(worldPosition, state, state, 3);
+            level.sendBlockUpdated(worldPosition, state, state, 2);
         }
     }
 
@@ -1021,6 +1363,7 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
         tag.putBoolean("routesSwapped", routesSwapped);
         tag.putBoolean("terminalEndIsClear", terminalEndIsClear);
         tag.putBoolean("debugLogging", debugLogging);
+        tag.putBoolean("aiStop", aiStop);
         return tag;
     }
 
@@ -1038,14 +1381,16 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
         if (tag.contains("debugLogging")) {
             debugLogging = tag.getBoolean("debugLogging");
         }
+        if (tag.contains("aiStop")) {
+            aiStop = tag.getBoolean("aiStop");
+        }
         // beginLink must be handled even when no "action" key is present (LINK button path).
         if (tag.contains("beginLink")) {
             int head = tag.getInt("beginLink");
             String playerId = tag.contains("player") ? tag.getString("player") : "";
             if (!playerId.isEmpty()) {
                 RTCSignalPairingManager.beginLink(playerId, worldPosition,
-                        head == 2 ? RTCSignalPairingManager.LinkHead.HEAD_2
-                                : RTCSignalPairingManager.LinkHead.HEAD_1);
+                        RTCSignalPairingManager.LinkHead.fromIndex(head));
             }
         }
         if (tag.contains("action")) {
@@ -1065,6 +1410,8 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
         switch (action) {
             case "unlink1" -> unlinkHead(RTCSignalPairingManager.LinkHead.HEAD_1);
             case "unlink2" -> unlinkHead(RTCSignalPairingManager.LinkHead.HEAD_2);
+            case "unlink3" -> unlinkHead(RTCSignalPairingManager.LinkHead.HEAD_3);
+            case "unlink4" -> unlinkHead(RTCSignalPairingManager.LinkHead.HEAD_4);
             case "swapHeads" -> swapHeads();
             case "swapRoutes" -> swapRoutes();
             default -> { }
@@ -1086,26 +1433,27 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
                     attachedSignalPos.getX(), attachedSignalPos.getY(), attachedSignalPos.getZ() });
         }
         tag.putString("mode", mode.name());
-        if (head1Pos != null) {
-            tag.putIntArray("head1", new int[] { head1Pos.getX(), head1Pos.getY(), head1Pos.getZ() });
-        }
-        if (head2Pos != null) {
-            tag.putIntArray("head2", new int[] { head2Pos.getX(), head2Pos.getY(), head2Pos.getZ() });
-        }
-        if (route1SignalPos != null) {
-            tag.putIntArray("route1Signal", new int[] {
-                    route1SignalPos.getX(), route1SignalPos.getY(), route1SignalPos.getZ() });
-        }
-        if (route2SignalPos != null) {
-            tag.putIntArray("route2Signal", new int[] {
-                    route2SignalPos.getX(), route2SignalPos.getY(), route2SignalPos.getZ() });
+        for (int i = 0; i < MAX_HEADS; i++) {
+            int num = i + 1;
+            if (headPositions[i] != null) {
+                tag.putIntArray("head" + num, new int[] {
+                        headPositions[i].getX(), headPositions[i].getY(), headPositions[i].getZ() });
+            }
+            if (routeSignalPositions[i] != null) {
+                tag.putIntArray("route" + num + "Signal", new int[] {
+                        routeSignalPositions[i].getX(), routeSignalPositions[i].getY(),
+                        routeSignalPositions[i].getZ() });
+            }
         }
         tag.putBoolean("routesSwapped", routesSwapped);
         tag.putBoolean("headsSwapped", headsSwapped);
         tag.putBoolean("terminalEndIsClear", terminalEndIsClear);
         tag.putBoolean("debugLogging", debugLogging);
-        tag.putString("head1Aspect", head1Aspect.name());
-        tag.putString("head2Aspect", head2Aspect.name());
+        tag.putBoolean("aiStop", aiStop);
+        for (int i = 0; i < MAX_HEADS; i++) {
+            tag.putString("head" + (i + 1) + "Aspect",
+                    headAspects[i] == null ? RTCSignalAspect.RED.name() : headAspects[i].name());
+        }
         tag.putString("status", status.name());
         tag.putString("diagnostic", diagnosticMessage == null ? "" : diagnosticMessage);
         tag.putString("redReason", redReason == null ? "" : redReason);
@@ -1119,16 +1467,20 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
         super.loadAdditional(tag, registries);
         attachedSignalPos = readPos(tag, "attachedSignal");
         mode = RTCSignalControllerMode.fromName(tag.getString("mode"));
-        head1Pos = readPos(tag, "head1");
-        head2Pos = readPos(tag, "head2");
-        route1SignalPos = readPos(tag, "route1Signal");
-        route2SignalPos = readPos(tag, "route2Signal");
+        for (int i = 0; i < MAX_HEADS; i++) {
+            int num = i + 1;
+            headPositions[i] = readPos(tag, "head" + num);
+            routeSignalPositions[i] = readPos(tag, "route" + num + "Signal");
+        }
         routesSwapped = tag.getBoolean("routesSwapped");
         headsSwapped = tag.getBoolean("headsSwapped");
         terminalEndIsClear = !tag.contains("terminalEndIsClear") || tag.getBoolean("terminalEndIsClear");
         debugLogging = tag.getBoolean("debugLogging");
-        head1Aspect = RTCSignalAspect.fromName(tag.getString("head1Aspect"));
-        head2Aspect = RTCSignalAspect.fromName(tag.getString("head2Aspect"));
+        aiStop = !tag.contains("aiStop") || tag.getBoolean("aiStop");
+        for (int i = 0; i < MAX_HEADS; i++) {
+            String key = "head" + (i + 1) + "Aspect";
+            headAspects[i] = tag.contains(key) ? RTCSignalAspect.fromName(tag.getString(key)) : RTCSignalAspect.RED;
+        }
         status = RTCSignalControllerStatus.fromName(tag.getString("status"));
         diagnosticMessage = tag.getString("diagnostic");
         redReason = tag.getString("redReason");
@@ -1140,11 +1492,11 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
         // handleUpdateTag also calls loadAdditional, and forcing RED on permissive
         // aspects was wiping live Create/lookahead sync ("Awaiting railway validation").
         if (level != null && !level.isClientSide) {
-            if (head1Pos != null) {
-                RTCSignalPairingManager.claim(level.dimension(), head1Pos, worldPosition);
-            }
-            if (head2Pos != null) {
-                RTCSignalPairingManager.claim(level.dimension(), head2Pos, worldPosition);
+            headsNeedApply = true;
+            for (int i = 0; i < MAX_HEADS; i++) {
+                if (headPositions[i] != null) {
+                    RTCSignalPairingManager.claim(level.dimension(), headPositions[i], worldPosition);
+                }
             }
         }
     }
@@ -1195,8 +1547,9 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
         tag.putString("rejectR", trimTag(rejectionReason, 200));
         tag.putString("travEnd", trimTag(traversalEndReason, 40));
         tag.putString("primCons", trimTag(primaryConsistency, 80));
-        tag.putString("head1Bulbs", head1BulbReport == null ? "—" : head1BulbReport);
-        tag.putString("head2Bulbs", head2BulbReport == null ? "—" : head2BulbReport);
+        for (int i = 0; i < MAX_HEADS; i++) {
+            tag.putString("head" + (i + 1) + "Bulbs", headBulbReports[i] == null ? "—" : headBulbReports[i]);
+        }
         tag.putBoolean("createDetected", createSignalDetected);
         tag.putBoolean("graphFound", railwayGraphFound);
         tag.putBoolean("junction", junctionDetected);
@@ -1243,8 +1596,10 @@ public class RTC400BlockEntity extends SyncableBlockEntity {
         rejectionReason = tag.contains("rejectR") ? tag.getString("rejectR") : "—";
         traversalEndReason = tag.contains("travEnd") ? tag.getString("travEnd") : "—";
         primaryConsistency = tag.contains("primCons") ? tag.getString("primCons") : "—";
-        head1BulbReport = tag.getString("head1Bulbs");
-        head2BulbReport = tag.getString("head2Bulbs");
+        for (int i = 0; i < MAX_HEADS; i++) {
+            String key = "head" + (i + 1) + "Bulbs";
+            headBulbReports[i] = tag.contains(key) ? tag.getString(key) : "—";
+        }
         createSignalDetected = tag.getBoolean("createDetected");
         railwayGraphFound = tag.getBoolean("graphFound");
         junctionDetected = tag.getBoolean("junction");

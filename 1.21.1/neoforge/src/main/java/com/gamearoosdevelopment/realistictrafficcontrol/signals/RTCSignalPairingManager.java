@@ -3,21 +3,50 @@ package com.gamearoosdevelopment.realistictrafficcontrol.signals;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-import com.gamearoosdevelopment.realistictrafficcontrol.tileentity.RTC400BlockEntity;
-
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 /**
- * Server-side exclusive ownership of traffic-light heads by RTC-400 controllers.
+ * Server-side exclusive ownership of traffic-light heads by RTC-400 / Warn Signal controllers.
  */
 public final class RTCSignalPairingManager {
 
     public enum LinkHead {
-        HEAD_1,
-        HEAD_2
+        HEAD_1(1, "head 1 (main)"),
+        HEAD_2(2, "head 2 (diverge)"),
+        HEAD_3(3, "head 3"),
+        HEAD_4(4, "head 4");
+
+        private final int index;
+        private final String label;
+
+        LinkHead(int index, String label) {
+            this.index = index;
+            this.label = label;
+        }
+
+        public int index() {
+            return index;
+        }
+
+        public int zeroIndex() {
+            return index - 1;
+        }
+
+        public String label() {
+            return label;
+        }
+
+        public static LinkHead fromIndex(int index) {
+            return switch (index) {
+                case 2 -> HEAD_2;
+                case 3 -> HEAD_3;
+                case 4 -> HEAD_4;
+                default -> HEAD_1;
+            };
+        }
     }
 
     private static final Map<Long, BlockPos> OWNER_BY_HEAD = new ConcurrentHashMap<>();
@@ -61,12 +90,10 @@ public final class RTCSignalPairingManager {
             return true;
         }
         BlockEntity be = level.getBlockEntity(ownerPos);
-        if (!(be instanceof RTC400BlockEntity controller)) {
+        if (!(be instanceof SignalHeadController controller)) {
             return true;
         }
-        BlockPos h1 = controller.getHead1Pos();
-        BlockPos h2 = controller.getHead2Pos();
-        return (h1 == null || !h1.equals(headPos)) && (h2 == null || !h2.equals(headPos));
+        return !controller.ownsHead(headPos);
     }
 
     public static void release(ResourceKey<Level> dimension, BlockPos headPos, BlockPos controllerPos) {

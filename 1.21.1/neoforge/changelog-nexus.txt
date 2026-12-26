@@ -1,4 +1,7 @@
-Realistic Traffic Control 5.0.3 — NeoForge 1.21.1
-- RTC-400 dual: pair Create / RTC-400 route signals per head; mimic paired lamps (own/paired Create red stops; monitored RTC can allow green)
-- Approach singles: switch-ahead Create yellow → green until the dual / switch
-- Bi-di Create faces no longer steal the opposite clear lamp
+Realistic Traffic Control 5.0.7 — NeoForge 1.21.1
+- RTC-400 GUI: right-click the controller to open it. AI STOP chooses whether trains stop at that Create red
+- AI STOP ON keeps the normal Create stop. AI STOP OFF lets trains pass that signal
+- Create signals without an RTC-400 still stop trains the normal Create way
+- RTC-400 still reads and clones the next Create signal normally
+- Brass Create signals stay brass. Signals previously switched to the cross model are restored to the entry model
+- Removed the Signal Marker

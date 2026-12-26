@@ -81,3 +81,6 @@ type = "optional"
 versionRange = "*"
 ordering = "AFTER"
 side = "BOTH"
+
+[[mixins]]
+config = "realistictrafficcontrol.mixins.json"

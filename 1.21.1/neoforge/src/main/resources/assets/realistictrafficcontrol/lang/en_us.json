@@ -284,5 +284,11 @@
     "item.realistictrafficcontrol.rtc_400.tooltip.2":  "Mount onto a Create train signal.",
     "item.realistictrafficcontrol.rtc_400.tooltip.3":  "Supports up to two RTC signal heads.",
     "item.realistictrafficcontrol.rtc_400.tooltip.4":  "Automatic approach and diverging route indications.",
-    "gui.realistictrafficcontrol.rtc_400":  "RTC-400 Signal Controller"
+    "gui.realistictrafficcontrol.rtc_400":  "RTC-400 Signal Controller",
+    "block.realistictrafficcontrol.warn_signal":  "Warn Signal",
+    "item.realistictrafficcontrol.warn_signal":  "Warn Signal",
+    "item.realistictrafficcontrol.warn_signal.tooltip.1":  "Distant warn signal controller.",
+    "item.realistictrafficcontrol.warn_signal.tooltip.2":  "Pair with an RTC-400 using the Crossing Relay Tuner.",
+    "item.realistictrafficcontrol.warn_signal.tooltip.3":  "Solid yellow when the paired RTC-400 is all red.",
+    "item.realistictrafficcontrol.warn_signal.tooltip.4":  "Off when the paired RTC-400 is all green; otherwise flashing yellow."
 }

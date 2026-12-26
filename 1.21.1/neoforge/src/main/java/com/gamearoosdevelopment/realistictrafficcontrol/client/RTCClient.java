@@ -57,7 +57,7 @@ public final class RTCClient {
         event.register(ModMenus.STREET_SIGN.get(), StreetSignScreen::new);
         event.register(ModMenus.TYPE_3_BARRIER.get(), Type3BarrierScreen::new);
         event.register(ModMenus.DISPLAY.get(), DisplayScreen::new);
-        // RTC-400 has no GUI — frames are paired with the Crossing Relay Tuner.
+        event.register(ModMenus.RTC_400.get(), RTC400Screen::new);
     }
 
     @SubscribeEvent

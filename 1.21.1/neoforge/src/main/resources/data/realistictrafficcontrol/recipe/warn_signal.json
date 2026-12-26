@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "IYI",
+    "YRY",
+    "IYI"
+  ],
+  "key": {
+    "I": { "item": "minecraft:iron_ingot" },
+    "Y": { "item": "minecraft:yellow_dye" },
+    "R": { "item": "minecraft:redstone" }
+  },
+  "result": {
+    "id": "realistictrafficcontrol:warn_signal",
+    "count": 1
+  }
+}
