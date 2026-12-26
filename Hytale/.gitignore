@@ -15,5 +15,5 @@ bin/
 # local Hytale test server
 run/
 
-# converter scratch
-tools/__pycache__/
+# local asset converter scripts
+tools/
